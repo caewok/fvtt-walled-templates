@@ -10,6 +10,9 @@ game,
 
 import { log } from "./util.js";
 
+export const PATCHES = {};
+PATCHES.AUTOTARGET = {};
+
 /**
  * Apply a wall reflection effect to
  */
@@ -98,3 +101,39 @@ export class AutotargetRegionBehaviorType extends foundry.data.regionBehaviors.R
   }
 
 }
+
+/**
+ * A hook event that fires when a {@link foundry.canvas.placeables.PlaceableObject} is selected or
+ * deselected. Substitute the PlaceableObject name in the hook event to
+ * target a specific PlaceableObject type, for example "controlToken".
+ *
+ * If a token attached to a region is controlled/uncontrolled, update targeted tokens in that
+ * region accordingly.
+ *
+ * @event
+ * @category PlaceableObject
+ * @param {PlaceableObject} object The object instance which is selected/deselected.
+ * @param {boolean} controlled     Whether the PlaceableObject is selected or not.
+ */
+function controlToken(token, controlled) {
+  // The controlled token may or may not be in its attached region. (Rare, but possible.)
+  // Thus, search all regions for the attached token.
+  for ( const region of canvas.regions.placeables ) {
+    const regionD = region.document;
+    const attachedTokenD = regionD.attachment?.token;
+    if ( !attachedTokenD || attachedTokenD !== token.document ) continue;
+
+    // Found a region where this token is attached.
+    // Now trigger targeting for any token in this region.
+    for ( const regionTokenD of regionD.tokens ) {
+      if ( regionTokenD === attachedTokenD ) continue;
+      const regionToken = regionTokenD.object;
+      if ( !regionToken ) continue;
+      regionToken.setTarget(controlled, { releaseOthers: false }); // Target when controlled; untarget when not controlled.
+      regionToken.renderFlags.set({ refreshTarget: true });
+    }
+  }
+}
+
+PATCHES.AUTOTARGET.HOOKS = { controlToken };
+
