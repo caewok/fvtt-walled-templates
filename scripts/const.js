@@ -147,6 +147,11 @@ export const ICONS = {
   MODULE: "fa-solid fa-object-group",
 };
 
+// Icons used in this module in controls or tabs
+export const FA_ICONS = {
+  AUTOTARGET: "fa-solid fa-bullseye",     // https://fontawesome.com/icons/classic/solid/bullseye
+}
+
 // Hook init b/c game.modules is not initialized at start.
 Hooks.once("init", function () {
   MODULES.DRAG_RULER.ACTIVE = game.modules.get(MODULES.DRAG_RULER.ID)?.active;
@@ -154,3 +159,22 @@ Hooks.once("init", function () {
   MODULES.LEVELS.ACTIVE = game.modules.get(MODULES.LEVELS.ID)?.active;
   MODULES.WALL_HEIGHT.ACTIVE = game.modules.get(MODULES.WALL_HEIGHT.ID)?.active;
 });
+
+/**
+ * Checks for libGeometery.
+ * @type {object}
+ */
+export const GEOMETRY_LIB_OPTS = {
+  // What geometries we need to track.
+  placeableGeometries: [
+    "Tile",
+    "Token",
+    "Region",
+    "Wall",
+    "Level",
+  ],
+
+  wallHeightRequired: false,
+  tokenHeightRequired: false,
+};
+

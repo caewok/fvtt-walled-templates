@@ -21,10 +21,13 @@ await foundry.utils.benchmark(fn, 1e04, t)
 // Basics
 import { log } from "./util.js";
 import { Settings } from "./settings.js";
-import { MODULE_ID, TEMPLATES } from "./const.js";
+import { MODULE_ID, TEMPLATES, FA_ICONS } from "./const.js";
 
 // Patches
 import { initializePatching, PATCHER } from "./patching.js";
+
+// Regions
+import { AutotargetRegionBehaviorType } from "./AutotargetRegionBehaviorType.js";
 
 // API
 import { ClockwiseSweepShape } from "./ClockwiseSweepShape.js";
@@ -58,6 +61,56 @@ Hooks.once("devModeReady", ({ registerPackageDebugFlag }) => {
 Hooks.once("init", function() {
   log("Initializing...");
 
+  initializePatching();
+  initializeConfig();
+  initializeAPI();
+
+  Settings.registerAll();
+  Settings.registerKeybindings();
+
+  initializeRegionBehaviors();
+
+
+  // Tell modules that the module is set up
+  Hooks.callAll(`${MODULE_ID}Ready`);
+
+  // Must go later
+  const promises = [];
+  for ( const template of Object.values(TEMPLATES) ) {
+    promises.push(foundry.applications.handlebars.getTemplate(template)); // Async
+  }
+  Promise.allSettled(promises);
+});
+
+function initializeAPI() {
+  game.modules.get(MODULE_ID).api = {
+    ClockwiseSweepShape,
+    LightWallSweep,
+    WalledTemplateShape,
+    WalledTemplateCircle,
+    WalledTemplateRectangle,
+    WalledTemplateCone,
+    WalledTemplateRay,
+    WalledTemplateRoundedCone,
+    WalledTemplateSquare,
+    WalledTemplateRotatedSquare,
+    WalledTemplateRoundedRectangle,
+
+    PATCHER,
+
+    Settings
+  };
+}
+
+function initializeRegionBehaviors() {
+  Object.assign(CONFIG.RegionBehavior.dataModels, {
+    [`${MODULE_ID}.autotarget`]: AutotargetRegionBehaviorType,
+  });
+
+  CONFIG.RegionBehavior.typeIcons[`${MODULE_ID}.autotarget`] = FA_ICONS.BULLSEYE;
+}
+
+function initializeConfig() {
   // Set CONFIGS used by this module.
   CONFIG[MODULE_ID] = {
     /**
@@ -98,41 +151,5 @@ Hooks.once("init", function() {
      */
     ClipperPaths: CONFIG.GeometryLib.CONFIG.ClipperPaths,
   };
-
-  initializePatching();
-
-  game.modules.get(MODULE_ID).api = {
-    ClockwiseSweepShape,
-    LightWallSweep,
-    WalledTemplateShape,
-    WalledTemplateCircle,
-    WalledTemplateRectangle,
-    WalledTemplateCone,
-    WalledTemplateRay,
-    WalledTemplateRoundedCone,
-    WalledTemplateSquare,
-    WalledTemplateRotatedSquare,
-    WalledTemplateRoundedRectangle,
-
-    PATCHER,
-
-    Settings
-  };
-
-  // Tell modules that the module is set up
-  Hooks.callAll(`${MODULE_ID}Ready`);
-
-  // Must go later
-  const promises = [];
-  for ( const template of Object.values(TEMPLATES) ) {
-    promises.push(foundry.applications.handlebars.getTemplate(template)); // Async
-  }
-  Promise.allSettled(promises);
-});
-
-Hooks.once("setup", function() {
-  log("Setup...");
-  Settings.registerAll();
-  Settings.registerKeybindings();
-});
+}
 
