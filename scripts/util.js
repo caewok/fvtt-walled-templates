@@ -3,6 +3,7 @@ game,
 canvas,
 CONFIG,
 CONST,
+document,
 */
 
 "use strict";
@@ -18,7 +19,7 @@ import { Square } from "./geometry/RegularPolygon/Square.js";
 export function log(...args) {
   try {
     if ( CONFIG[MODULE_ID].debug ) console.debug(MODULE_ID, "|", ...args);
-  } catch(e) { // eslint-disable-line no-unused-vars
+  } catch(e) {
     // Empty
   }
 }
