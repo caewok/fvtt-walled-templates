@@ -6,10 +6,9 @@ PIXI,
 /* eslint no-unused-vars: ["error", { "argsIgnorePattern": "^_" }] */
 "use strict";
 
-import { MODULE_ID, FLAGS, LABELS, MODULES } from "../const.js";
+import { MODULE_ID, MODULES } from "../const.js";
 import { Point3d } from "../geometry/3d/Point3d.js";
 import { ClipperPaths } from "../geometry/ClipperPaths.js";
-import { Settings, debugPolygons } from "../settings.js";
 import { ClockwiseSweepShape } from "../ClockwiseSweepShape.js";
 import { LightWallSweep } from "../ClockwiseSweepLightWall.js";
 import { gridUnitsToPixels } from "../geometry/util.js";
@@ -89,7 +88,7 @@ export class WalledTemplateShape {
     this.direction = direction;
 
     // Options
-    this.options.level = level ??  0; // For recursion, what level of recursion are we at?
+    this.options.level = level ?? 0; // For recursion, what level of recursion are we at?
     this.options.padding = padding || 0;
   }
 
@@ -111,14 +110,11 @@ export class WalledTemplateShape {
     return [this.translatedShape];
   }
 
-  /** @type {Settings.KEYS.DEFAULT_WALLS_BLOCK.CHOICES} */
-  get wallsBlockCode() { return this.#getSetting("WALLS_BLOCK"); }
-
   /** @type {boolean} */
-  get doWallsBlock() { return this.wallsBlockCode !== Settings.KEYS.DEFAULT_WALLS_BLOCK.CHOICES.UNWALLED; }
+  get doWallsBlock() { return true; }
 
   /** @type {Settings.KEYS.DEFAULT_WALL_RESTRICTION} */
-  get wallRestriction() { return this.#getSetting("WALL_RESTRICTION"); }
+  get wallRestriction() { return "move"; }
 
   /**
    * Fetch the item for a given template, which may be system-dependent.
@@ -128,7 +124,7 @@ export class WalledTemplateShape {
     let item = this.template.item;
     if ( game.system.id === "dnd5e" && !item ) {
       const uuid = this.template.document.getFlag("dnd5e", "origin");
-      if ( origin ) {
+      if ( uuid ) {
         const leaves = game.documentIndex.uuids[uuid]?.leaves;
         if ( leaves ) item = leaves.find(leaf => leaf.uuid === uuid)?.entry;
       }
@@ -142,8 +138,7 @@ export class WalledTemplateShape {
    */
   get doRecursion() {
     const numRecursions = CONFIG[MODULE_ID].recursions[this.t] ?? 0;
-    return this.wallsBlockCode === Settings.KEYS.DEFAULT_WALLS_BLOCK.CHOICES.RECURSE
-      && this.options.level < numRecursions;
+    return this.options.level < numRecursions;
   }
 
   /**
@@ -165,16 +160,6 @@ export class WalledTemplateShape {
    */
   calculatePaddedShape(padding) { // eslint-disable-line no-unused-vars
     console.error("calculateOriginalShape must be implemented by subclass.");
-  }
-
-  #getSetting(flagName) {
-    const flag = FLAGS[flagName];
-    const defaultSetting = Settings.KEYS[`DEFAULT_${flagName}`][this.t];
-    const setting = this.item?.getFlag(MODULE_ID, flag)
-      ?? this.template.document.getFlag(MODULE_ID, flag)
-      ?? Settings.get(defaultSetting);
-    if ( setting === LABELS.GLOBAL_DEFAULT ) return this.template.document.getFlag(MODULE_ID, flag);
-    return setting;
   }
 
   /**
@@ -242,11 +227,12 @@ export class WalledTemplateShape {
    */
   computeSweep() {
     const cfg = {
-      debug: debugPolygons(),
+      debug: CONFIG[MODULE_ID].debugPolygons,
       type: this.wallRestriction,
       source: this,
       boundaryShapes: this.translatedBoundaryShapes,
-      // boundaryShapes: this.translatedBoundaryShapes.map(shape => shape.toPolygon()), // TODO: Don't map to polygon if rectangle intersection with poly gets fixed.
+      // TODO: Don't map to polygon if rectangle intersection with poly gets fixed.
+      // boundaryShapes: this.translatedBoundaryShapes.map(shape => shape.toPolygon()),
       lightWall: this.options.lastReflectedEdge // Only used for cones
     };
 
@@ -257,8 +243,8 @@ export class WalledTemplateShape {
     let wallHasTopAbove = Number.NEGATIVE_INFINITY;
     // If Levels or Wall-Height modules are active, use the elevation flags set by levels or this module
     let elevation;
-    if ( MODULES.LEVELS.ACTIVE ) elevation = this.template.document.getFlag('levels', 'elevation');
-    elevation ??= this.template.document.getFlag(MODULE_ID, 'elevation') ?? this.template.elevationE;
+    if ( MODULES.LEVELS.ACTIVE ) elevation = this.template.document.getFlag("levels", "elevation");
+    elevation ??= this.template.document.getFlag(MODULE_ID, "elevation") ?? this.template.elevationE;
     if ( elevation !== undefined ) { wallHasBottomBelow = elevation; wallHasTopAbove = elevation; }
     cfg.source.object ??= {};
     cfg.source.object.b ??= wallHasBottomBelow;
