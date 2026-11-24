@@ -29,6 +29,10 @@ import { initializePatching, PATCHER } from "./patching.js";
 // Regions
 import { AutotargetRegionBehaviorType } from "./AutotargetRegionBehaviorType.js";
 
+// New region shapes
+import { WalledShapeGeometry } from "./WalledShapeGeometry.js";
+import { ReflectConeGeometry, ReflectRayGeometry } from "./ReflectShapeGeometry.js";
+
 // API
 import { ClockwiseSweepShape } from "./ClockwiseSweepShape.js";
 import { LightWallSweep } from "./ClockwiseSweepLightWall.js";
@@ -95,6 +99,9 @@ function initializeAPI() {
     WalledTemplateSquare,
     WalledTemplateRotatedSquare,
     WalledTemplateRoundedRectangle,
+
+    WalledShapeGeometry,
+    ReflectConeGeometry, ReflectRayGeometry,
 
     PATCHER,
 
