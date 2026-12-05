@@ -12,6 +12,8 @@ import { WalledShapeGeometry } from "./WalledShapeGeometry.js";
 const MIN_PARALLEL_EPSILON = 1e-04;
 const MIN_DIST_EPSILON = 1 + MIN_PARALLEL_EPSILON;
 
+const tmpPt = new PIXI.Point();
+
 class AbstractReflectShapeGeometry extends WalledShapeGeometry {
   /**
    * @param {PIXI.Polygon} baseShape
@@ -21,6 +23,8 @@ class AbstractReflectShapeGeometry extends WalledShapeGeometry {
     opts.lastReflectedEdge ??= null;
     super(baseShape, opts);
   }
+
+  // ----- NOTE: Static reflection calculation ----- //
 
   /**
    * Calculate the reflection vector Rr = Ri - 2 * N * (Ri · N) off an edge.
@@ -72,14 +76,37 @@ export class ReflectConeGeometry extends AbstractReflectShapeGeometry {
    *                                           (origin2d, remainingDist, direction, angle) => PIXI.Polygon
    */
   constructor(baseShape, opts = {}) {
-    opts.angle ??= 0;
-    opts.curvature ??= "flat";
     super(baseShape, opts);
 
     this.options.shapeBuilder = opts.shapeBuilder ?? ((origin, dist, dir) => {
       const { angle, density, gridded, curvature } = this.options;
       return this.constructor.getConeShape(dist, dir, angle, density, gridded, curvature)
         .translate(origin.x, origin.y);
+    });
+  }
+
+  // ----- NOTE: Static factory methods for region shapes ----- //
+
+  /**
+   * From a cone.
+   * @param {ConeShapeData} shape
+   */
+  static fromConeShape(shape, opts = {}) {
+    opts.distance ??= shape.radius;
+    opts.direction ??= Math.toRadians(shape.rotation);
+    opts.angle ??= Math.toRadians(shape.angle);
+    opts.density ??= PIXI.Circle.approximateVertexDensity(Math.max(opts.distance, canvas.grid.size));
+    opts.curvature ??= shape.curvature;
+    opts.gridded ??= shape.gridBased;
+    const baseShape = this.getConeShape(opts.distance, opts.direction, opts.angle, opts.density, opts.gridded).translate(shape.x, shape.y);;
+    opts.shapeBuilder ??= (origin, dist, dir) => {
+      return this.getConeShape(dist, dir, opts.angle, opts.density, opts.gridded)
+        .translate(origin.x, origin.y);
+    };
+    return new this(baseShape, {
+      origin: tmpPt.set(shape.x, shape.y),
+      elevation: shape.parent.elevation.top - shape.parent.elevation, // TODO: Handle elevation range; pass top and bottom.
+      ...opts,
     });
   }
 
@@ -238,8 +265,51 @@ export class ReflectRayGeometry extends AbstractReflectShapeGeometry {
     });
   }
 
+  // ----- NOTE: Static factory methods for region shapes ----- //
+
+  /**
+   * From a rectangle.
+   * @param {RectangleShapeData} shape
+   */
+  static fromRectangleShape(shape, opts = {}) {
+    opts.distance ??= shape.length;
+    opts.direction ??= Math.toRadians(shape.rotation);
+    opts.gridded ??= shape.gridBased;
+    const baseShape = this.getRectShape(opts.distance, opts.direction, opts.gridded).translate(shape.x, shape.y);
+    opts.shapeBuilder ??= (origin, dist, dir) => {
+      return this.getRectShape(dist, dir, opts.gridded)
+        .translate(origin.x, origin.y);
+    };
+    return this(baseShape, {
+      origin: tmpPt.set(shape.x, shape.y),
+      elevation: shape.parent.elevation.top - shape.parent.elevation, // TODO: Handle elevation range; pass top and bottom.
+      ...opts,
+    });
+  }
+
+  /**
+   * From a line.
+   * @param {RectangleShapeData} shape
+   */
+  static fromLineShape(shape, opts = {}) {
+    opts.distance ??= shape.length;
+    opts.direction ??= Math.toRadians(shape.rotation);
+    opts.width ??= shape.width;
+    opts.gridded ??= shape.gridBased;
+    const baseShape = this.getLineShape(opts.distance, opts.direction, opts.width, opts.gridded).translate(shape.x, shape.y);
+    opts.shapeBuilder ??= (origin, dist, dir) => {
+      return this.getLineShape(dist, dir, opts.width, opts.gridded)
+        .translate(origin.x, origin.y);
+    };
+    return new this(baseShape, {
+      origin: tmpPt.set(shape.x, shape.y),
+      elevation: shape.parent.elevation.top - shape.parent.elevation, // TODO: Handle elevation range; pass top and bottom.
+      ...opts,
+    });
+  }
+
   /** @override */
-  _generateSubGeometries(sweep) { this.#generateRayReflection(sweep); }
+  _generateSubGeometries(sweep) { return this.#generateRayReflection(sweep); }
 
   #generateRayReflection(sweep) {
     const dirRay = foundry.canvas.geometry.Ray.fromAngle(
