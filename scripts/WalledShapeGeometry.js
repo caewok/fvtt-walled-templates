@@ -11,11 +11,16 @@ import { ClockwiseSweepShape } from "./ClockwiseSweepShape.js";
 import { LightWallSweep } from "./ClockwiseSweepLightWall.js";
 import { pixelsToGridUnits } from "./geometry/util.js";
 import { ConePrimitive } from "./geometry/placeable_geometry/ConeGeometricPrimitive.js";
+import { CenteredRectangle } from "./geometry/CenteredPolygon/CenteredRectangle.js";
+import { Ellipse } from "./geometry/Ellipse.js";
 
 const origin2d = new PIXI.Point(0, 0);
 Object.freeze(origin2d);
 
 export class WalledShapeGeometry {
+
+  static DEFAULT_MAX_RECURSIONS = 10;
+
   /** @type {Point3d} */
   origin = new Point3d(0, 0, 0);
 
@@ -56,7 +61,7 @@ export class WalledShapeGeometry {
 
     this.options = {
       wallRestriction: "move",
-      maxRecursions: 0,
+      maxRecursions: this.DEFAULT_MAX_RECURSIONS,
       level: 0,
       elevation: null,
       gridded: false,
@@ -91,7 +96,6 @@ export class WalledShapeGeometry {
     const paths = ClipperPaths.fromPolygons(polys);
     const combined = paths.combine();
     combined.clean();
-
     const resultPolys = combined.toPolygons();
     return resultPolys.length ? resultPolys : [sweep];
   }
@@ -265,8 +269,8 @@ export class WalledShapeGeometry {
 
   /**
    * Rectangle shape.
-   * @param {number} distance       Length of the cone, in pixel units
-   * @param {number} direction      Direction of the cone, in radians
+   * @param {number} distance       Length of the rectangle, in pixel units
+   * @param {number} direction      Direction of the rectangle, in radians
    * @param {boolean} [gridded=false]       If true, use the gridded form
    * @returns {PIXI.Rectangle} Originating at 0,0.
    */
@@ -278,6 +282,32 @@ export class WalledShapeGeometry {
       endpoint.copyFrom(canvas.grid.getTranslatedPoint(origin2d, direction, distance));
     } else origin2d.fromAngle(direction, distance, endpoint);
     return new PIXI.Rectangle(0, 0, endpoint.x, endpoint.y).normalize();
+  }
+
+  /**
+   * Line shape.
+   * @param {number} distance
+   * @param {number} direction
+   * @param {number} width
+   * @param {boolean} [gridded=false]       If true, use the gridded form
+   * @returns {PIXI.Polygon} Line anchor will be at 0,0.
+   */
+  static getLineShape(distance, direction, width, gridded = false) {
+    if ( gridded ) {
+      const length = pixelsToGridUnits(distance);
+      const dir = Math.toDegrees(direction);
+      const w = pixelsToGridUnits(width);
+      return new PIXI.Polygon(canvas.grid.getLine(origin2d, length, w, dir));
+    }
+
+    // Build the rectangular line in a given direction.
+    const centeredRect = CenteredRectangle.fromDimensions(origin2d, distance, width);
+    centeredRect.radians = direction;
+
+    // From the polygon, get the anchor location, which is the middle of the last edge.
+    using anchorPlatonic = PIXI.Point.tmp.set(-width * 0.5, 0);
+    using anchor = centeredRect.toCartesianCoords(anchorPlatonic);
+    return centeredRect.translate(-anchor.x, -anchor.y); // Move anchor to 0,0.
   }
 
 }
