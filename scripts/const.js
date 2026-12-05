@@ -150,7 +150,8 @@ export const ICONS = {
 // Icons used in this module in controls or tabs
 export const FA_ICONS = {
   AUTOTARGET: "fa-solid fa-bullseye",     // https://fontawesome.com/icons/classic/solid/bullseye
-}
+  REFLECT: "fa-solid fa-arrow-turn-down", // https://fontawesome.com/icons/classic/solid/arrow-turn-down
+};
 
 // Hook init b/c game.modules is not initialized at start.
 Hooks.once("init", function () {

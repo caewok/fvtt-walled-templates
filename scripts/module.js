@@ -28,9 +28,11 @@ import { initializePatching, PATCHER } from "./patching.js";
 
 // Regions
 import { AutotargetRegionBehaviorType } from "./AutotargetRegionBehaviorType.js";
+import { ReflectRegionBehaviorType } from "./ReflectRegionBehaviorType.js";
 
-// New region shapes
+// Reflection and spreading geometry.
 import { WalledShapeGeometry } from "./WalledShapeGeometry.js";
+import { SpreadCircleGeometry, SpreadEllipseGeometry, SpreadConeGeometry, SpreadRectangleGeometry } from "./SpreadShapeGeometry.js";
 import { ReflectConeGeometry, ReflectRayGeometry } from "./ReflectShapeGeometry.js";
 
 // API
@@ -102,6 +104,7 @@ function initializeAPI() {
 
     WalledShapeGeometry,
     ReflectConeGeometry, ReflectRayGeometry,
+    SpreadCircleGeometry, SpreadEllipseGeometry, SpreadConeGeometry, SpreadRectangleGeometry,
 
     PATCHER,
 
@@ -112,9 +115,12 @@ function initializeAPI() {
 function initializeRegionBehaviors() {
   Object.assign(CONFIG.RegionBehavior.dataModels, {
     [`${MODULE_ID}.autotarget`]: AutotargetRegionBehaviorType,
+    [`${MODULE_ID}.reflect`]: ReflectRegionBehaviorType,
   });
 
   CONFIG.RegionBehavior.typeIcons[`${MODULE_ID}.autotarget`] = FA_ICONS.BULLSEYE;
+  CONFIG.RegionBehavior.typeIcons[`${MODULE_ID}.reflect`] = FA_ICONS.BULLSEYE;
+
 }
 
 function initializeConfig() {
