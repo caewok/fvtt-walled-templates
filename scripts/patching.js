@@ -9,10 +9,25 @@ import { PATCHES as PATCHES_ItemSheet5e } from "./ItemSheet5e.js";
 
 // Settings
 import { PATCHES as PATCHES_ClientSettings } from "./ModuleSettingsAbstract.js";
+
+// Region Behaviors
 import { PATCHES as PATCHES_Autotarget } from "./AutotargetRegionBehaviorType.js";
+import { PATCHES as PATCHES_Reflect } from "./ReflectRegionBehaviorType.js";
+import { PATCHES as PATCHES_Spread } from "./SpreadRegionBehaviorType.js";
+
 
 export const PATCHES = {
   "foundry.helpers.ClientSettings": PATCHES_ClientSettings,
+
+  // Reflect shapes.
+  "foundry.data.ConeShapeData": PATCHES_Reflect,
+  "foundry.data.RectangleShapeData": PATCHES_Reflect,
+  "foundry.data.LineShapeData": PATCHES_Reflect,
+
+  // Spread shapes.
+  "foundry.data.ConeShapeData": PATCHES_Spread,
+  "foundry.data.CircleShapeData": PATCHES_Spread,
+  "foundry.data.EllipseShapeData": PATCHES_Spread,
 
   // Hooks only.
   Autotarget: PATCHES_Autotarget,
@@ -37,5 +52,7 @@ export function initializePatching() {
 
   PATCHER.registerGroup("BASIC");
   PATCHER.registerGroup("AUTOTARGET");
+  PATCHER.registerGroup("REFLECT");
+  PATCHER.registerGroup("SPREAD");
   PATCHER.registerGroup(game.system.id);
 }
