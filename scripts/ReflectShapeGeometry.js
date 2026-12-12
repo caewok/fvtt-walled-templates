@@ -98,7 +98,8 @@ export class ReflectConeGeometry extends AbstractReflectShapeGeometry {
     opts.density ??= PIXI.Circle.approximateVertexDensity(Math.max(opts.distance, canvas.grid.size));
     opts.curvature ??= shape.curvature;
     opts.gridded ??= shape.gridBased;
-    const baseShape = this.getConeShape(opts.distance, opts.direction, opts.angle, opts.density, opts.gridded).translate(shape.x, shape.y);;
+    const baseShape = this.getConeShape(opts.distance, opts.direction, opts.angle, opts.density, opts.gridded)
+      .translate(shape.x, shape.y);
     opts.shapeBuilder ??= (origin, dist, dir) => {
       return this.getConeShape(dist, dir, opts.angle, opts.density, opts.gridded)
         .translate(origin.x, origin.y);
@@ -296,7 +297,8 @@ export class ReflectRayGeometry extends AbstractReflectShapeGeometry {
     opts.direction ??= Math.toRadians(shape.rotation);
     opts.width ??= shape.width;
     opts.gridded ??= shape.gridBased;
-    const baseShape = this.getLineShape(opts.distance, opts.direction, opts.width, opts.gridded).translate(shape.x, shape.y);
+    const baseShape = this.getLineShape(opts.distance, opts.direction, opts.width, opts.gridded)
+      .translate(shape.x, shape.y);
     opts.shapeBuilder ??= (origin, dist, dir) => {
       return this.getLineShape(dist, dir, opts.width, opts.gridded)
         .translate(origin.x, origin.y);
