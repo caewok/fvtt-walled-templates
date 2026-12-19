@@ -13,6 +13,8 @@ import { ShapeBuilder } from "./geometry/ShapeBuilder.js";
 
 const MIN_PARALLEL_EPSILON = 1e-04;
 const MIN_DIST_EPSILON = 1 + MIN_PARALLEL_EPSILON;
+const EDGE_TOLERANCE = 1;       // PX a sweep vertex may sit off the wall line
+const MIN_SEGMENT_LENGTH = 2;   // PX; ignore slivers
 
 class AbstractReflectShapeGeometry extends WalledShapeGeometry {
 
@@ -30,6 +32,9 @@ class AbstractReflectShapeGeometry extends WalledShapeGeometry {
   _generateSubGeometries(sweep) {
     return this._findMirrorSegments(sweep).map(segment => {
       const { origin, direction } = this.constructor.mirror(this.origin, this.direction, segment.a, segment.b);
+      if ( !(Number.isFinite(origin.x)
+          && Number.isFinite(origin.y)
+          && Number.isFinite(direction)) ) return null;
       return new this.constructor(this.shapeData, {
         ...this.options,
         recursionLevel: this.recursionLevel + 1,
@@ -105,19 +110,8 @@ export class ReflectConeGeometry extends AbstractReflectShapeGeometry {
   }
 
   _findMirrorSegments(sweep) {
-    const maxDist = this.distance;
-    const maxDist2 = maxDist ** 2;
+    const { orient2dFast } = foundry.utils;
     const origin2d = this.origin.to2d();
-    const dirRay = foundry.canvas.geometry.Ray.fromAngle(origin2d.x, origin2d.y, this.direction, maxDist);
-
-    const {
-      closestPointToSegment,
-      orient2dFast,
-      lineCircleIntersection
-    } = foundry.utils;
-
-    const sweepEdges = [...sweep.iterateEdges({ close: true })]
-      .filter(e => !orient2dFast(e.a, e.b, origin2d).almostEqual(0));
 
     // The origin is behind the last mirror.
     // Only edges reaching past that mirror count.
@@ -125,78 +119,55 @@ export class ReflectConeGeometry extends AbstractReflectShapeGeometry {
     const virtualSide = last ? Math.sign(orient2dFast(last.a, last.b, origin2d)) : 0;
     const isBehindLast = pt => orient2dFast(last.a, last.b, pt) * virtualSide >= 0;
 
+    const sweepEdges = [...sweep.iterateEdges({ close: true })];
     const reflectingEdges = [];
-    for ( const edge of sweep.edgesEncountered ) {
+    using wallDir = PIXI.Point.tmp;
+    using pointDir = PIXI.Point.tmp;
+    for ( const wall of sweep.edgesEncountered ) {
       if ( last ) {
-        if ( edge.id === last.id ) continue;
-        if ( isBehindLast(edge.a) && isBehindLast(edge.b) ) continue;
+        if ( wall.id === last.id ) continue;
+        if ( isBehindLast(wall.a) && isBehindLast(wall.b) ) continue;
       }
 
-      const closestPt = closestPointToSegment(origin2d, edge.a, edge.b);
-      if ( PIXI.Point.distanceSquaredBetween(origin2d, closestPt) > maxDist2 ) continue;
+      wall.b.subtract(wall.a, wallDir);
+      const len2 = wallDir.dot2();
+      if ( len2 < 1 ) continue; // Collinear.
+      const len = Math.sqrt(len2);
 
-      const circleIx = lineCircleIntersection(edge.a, edge.b, origin2d, maxDist - 2);
-      const numIx = circleIx.intersections.length;
-      const edgeA = (!numIx || circleIx.aInside)
-        ? new PIXI.Point(edge.a.x, edge.a.y)
-        : new PIXI.Point(circleIx.intersections[0].x, circleIx.intersections[0].y);
-      const edgeB = (!numIx || circleIx.bInside)
-        ? new PIXI.Point(edge.b.x, edge.b.y)
-        : new PIXI.Point(circleIx.intersections.at(-1).x, circleIx.intersections.at(-1).y);
+      // Signed pixel distance from the wall line.
+      const dist = p => {
+        p.subtract(wall.a, pointDir);
+        return cross2d(pointDir, wallDir) / len2;
+      };
 
-      const oWallA = orient2dFast(dirRay.A, dirRay.B, edgeA);
-      const oWallB = orient2dFast(dirRay.A, dirRay.B, edgeB);
-      const [leftWallPt, rightWallPt] = oWallA > oWallB ? [edgeA, edgeB] : [edgeB, edgeA];
+      // Position along the wall (0 to 1).
+      const along = p => {
+        p.subtract(wall.a, pointDir);
+        return pointDir.dot(wallDir) / len2;
+      };
+
+      // A wall seen edge-on from the origin cannot reflect.
+      if ( dist(origin2d).almostEqual(0, EDGE_TOLERANCE) ) continue;
 
       for ( const sweepEdge of sweepEdges ) {
-        const oEdgeA = orient2dFast(dirRay.A, dirRay.B, sweepEdge.a);
-        const oEdgeB = orient2dFast(dirRay.A, dirRay.B, sweepEdge.b);
-        const [leftEdgePt, rightEdgePt] = oEdgeA > oEdgeB
-          ? [sweepEdge.a, sweepEdge.b]
-          : [sweepEdge.b, sweepEdge.a];
+        if ( dist(sweepEdge.a).almostEqual(0, EDGE_TOLERANCE)
+          || dist(sweepEdge.b).almostEqual(0, EDGE_TOLERANCE) ) continue;
 
-        const leftIx = this.#findConeEdgeIntersection(
-          origin2d,
-          maxDist,
-          leftWallPt,
-          rightWallPt,
-          leftEdgePt,
-          rightEdgePt
-        );
-        if ( !leftIx || leftIx.t0 > MIN_DIST_EPSILON ) continue;
+        const ta = along(sweepEdge.a);
+        const tb = along(sweepEdge.b);
+        const t0 = Math.max(0, Math.min(ta, tb));
+        const t1 = Math.min(1, Math.max(ta, tb));
+        if ( ((t1 - t0) * len) < MIN_SEGMENT_LENGTH ) continue;
 
-        const rightIx = this.#findConeEdgeIntersection(
-          origin2d,
-          maxDist,
-          leftWallPt,
-          rightWallPt,
-          rightEdgePt,
-          leftEdgePt
-        );
-        if ( !rightIx || rightIx.t0 > MIN_DIST_EPSILON ) continue;
 
-        reflectingEdges.push({
-          a: PIXI.Point.fromObject(leftIx),
-          b: PIXI.Point.fromObject(rightIx),
-          id: edge.id
-        });
+        const a = PIXI.Point.tmp;
+        const b = PIXI.Point.tmp;
+        wallDir.multiplyScalar(t0, a).add(wall.a, a); // From a: wall.a + (wallDir * t0).
+        wallDir.multiplyScalar(t1, b).add(wall.a, b); // From b: wall.b + (wallDir * t1)
+        reflectingEdges.push({ a, b, id: wall.id });
       }
     }
     return reflectingEdges;
-  }
-
-  #findConeEdgeIntersection(origin, maxDist, wallA, wallB, targetEdgePt, otherEdgePt) {
-    const { lineSegmentIntersects, lineLineIntersection } = foundry.utils;
-    if ( targetEdgePt.almostEqual(wallA, MIN_DIST_EPSILON) ) {
-      return { x: targetEdgePt.x, y: targetEdgePt.y, t0: 1 };
-    }
-    if ( lineSegmentIntersects(origin, origin.towardsPoint(wallA, maxDist), targetEdgePt, otherEdgePt) ) {
-      return lineLineIntersection(origin, wallA, targetEdgePt, otherEdgePt);
-    }
-    if ( lineSegmentIntersects(origin, origin.towardsPoint(targetEdgePt, maxDist), wallA, wallB) ) {
-      return lineLineIntersection(origin, targetEdgePt, wallA, wallB);
-    }
-    return null;
   }
 }
 
@@ -251,6 +222,19 @@ export class ReflectLineGeometry extends AbstractReflectShapeGeometry {
       closest = edge;
       closestT = ix.t0;
     }
-    return closest ? [{ a: PIXI.Point.fromObject(closest.a), b: PIXI.Point.fromObject(closest.b), id: closest.id }] : [];
+    return closest ? [{
+      a: PIXI.Point.fromObject(closest.a),
+      b: PIXI.Point.fromObject(closest.b),
+      id: closest.id
+    }] : [];
   }
 }
+
+/**
+ * Cross x and y axes of two points.
+ * E.g., a.x * b.y - b.x * a.y or equally, a.x * b.y - a.y * b.x
+ * @param {PIXI.Point} a
+ * @param {PIXI.Point} b
+ * @returns {number}
+ */
+function cross2d(a, b) { return (a.x * b.y) - (b.x * a.y); }

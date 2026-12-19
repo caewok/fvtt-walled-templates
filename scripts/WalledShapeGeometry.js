@@ -108,7 +108,8 @@ export class WalledShapeGeometry {
     const { polys } = this._recurse(sweep, new Map());
     polys.push(sweep);
 
-    const paths = ClipperPaths.fromPolygons(polys);
+    const valid = polys.filter(p => p.points.length >= 6 && p.points.every(Number.isFinite));
+    const paths = ClipperPaths.fromPolygons(valid);
     const combined = paths.combine();
     combined.clean();
     const resultPolys = combined.toPolygons();
