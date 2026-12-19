@@ -1,5 +1,4 @@
 /* globals
-canvas,
 foundry,
 PIXI
 */
@@ -11,8 +10,6 @@ import { WalledShapeGeometry } from "./WalledShapeGeometry.js";
 import { gridUnitsToPixels, pixelsToGridUnits } from "./geometry/util.js";
 import { ShapeBuilder } from "./geometry/ShapeBuilder.js";
 
-const MIN_PARALLEL_EPSILON = 1e-04;
-const MIN_DIST_EPSILON = 1 + MIN_PARALLEL_EPSILON;
 const EDGE_TOLERANCE = 1;       // PX a sweep vertex may sit off the wall line
 const MIN_SEGMENT_LENGTH = 2;   // PX; ignore slivers
 
@@ -111,7 +108,7 @@ export class ReflectConeGeometry extends AbstractReflectShapeGeometry {
 
   _findMirrorSegments(sweep) {
     const { orient2dFast } = foundry.utils;
-    const origin2d = this.origin.to2d();
+    using origin2d = this.origin.to2d();
 
     // The origin is behind the last mirror.
     // Only edges reaching past that mirror count.
@@ -131,27 +128,28 @@ export class ReflectConeGeometry extends AbstractReflectShapeGeometry {
 
       wall.b.subtract(wall.a, wallDir);
       const len2 = wallDir.dot2();
-      if ( len2 < 1 ) continue; // Collinear.
+      if ( len2 < 1 ) continue; // Zero-length wall.
       const len = Math.sqrt(len2);
 
       // Signed pixel distance from the wall line.
       const dist = p => {
         p.subtract(wall.a, pointDir);
-        return cross2d(pointDir, wallDir) / len2;
+        return cross2d(pointDir, wallDir) / len; // Pixel distance.
       };
 
       // Position along the wall (0 to 1).
       const along = p => {
         p.subtract(wall.a, pointDir);
-        return pointDir.dot(wallDir) / len2;
+        return pointDir.dot(wallDir) / len2; // Needs len2 for a 0–1 fraction.
       };
 
       // A wall seen edge-on from the origin cannot reflect.
       if ( dist(origin2d).almostEqual(0, EDGE_TOLERANCE) ) continue;
 
       for ( const sweepEdge of sweepEdges ) {
-        if ( dist(sweepEdge.a).almostEqual(0, EDGE_TOLERANCE)
-          || dist(sweepEdge.b).almostEqual(0, EDGE_TOLERANCE) ) continue;
+        // Skip sweep edges that are NOT on the wall.
+        if ( !(dist(sweepEdge.a).almostEqual(0, EDGE_TOLERANCE)
+            && dist(sweepEdge.b).almostEqual(0, EDGE_TOLERANCE)) ) continue;
 
         const ta = along(sweepEdge.a);
         const tb = along(sweepEdge.b);

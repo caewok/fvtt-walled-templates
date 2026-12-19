@@ -126,7 +126,7 @@ export class WalledShapeGeometry {
       source: this,
       boundaryShapes: [...this.boundaryShapes],
       lightWall: this.options.lastReflectedEdge,
-      radius: this.distance,
+      radius: this.distance * 2, // Ensure flat cones are included.
     };
 
     // Vertical bounds support
