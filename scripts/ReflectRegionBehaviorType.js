@@ -5,7 +5,7 @@ foundry,
 "use strict";
 
 import { MODULE_ID } from "./const.js";
-import { ReflectRayGeometry, ReflectConeGeometry } from "./ReflectShapeGeometry.js";
+import { ReflectLineGeometry, ReflectConeGeometry } from "./ReflectShapeGeometry.js";
 
 export const PATCHES = {};
 PATCHES.REFLECT = {};
@@ -34,28 +34,22 @@ export class ReflectRegionBehaviorType extends foundry.data.regionBehaviors.Regi
  */
 function _createClipperPolyTree(wrapped) {
   if ( this.hole
+    || !(this.parent instanceof foundry.documents.RegionDocument)
     || !this.parent.behaviors.some(b => b.type === `${MODULE_ID}.reflect`) ) return wrapped();
 
   let polys;
   try {
     let handler;
     switch ( this.type ) {
-      case "rectangle":
-        handler = ReflectRayGeometry.fromRectangleShape(this, {
-          wallRestriction: "move", // TODO: Allow selection of restriction type in behavior.
-          maxRecursions: 10, // TODO: Make a module CONFIG? Option in the behavior?
-        });
-        break;
-
       case "line":
-        handler = ReflectRayGeometry.fromLineShape(this, {
+        handler = ReflectLineGeometry.fromShape(this, {
           wallRestriction: "move", // TODO: Allow selection of restriction type in behavior.
           maxRecursions: 10, // TODO: Make a module CONFIG? Option in the behavior?
         });
         break;
 
       case "cone":
-        handler = ReflectConeGeometry.fromConeShape(this, {
+        handler = ReflectConeGeometry.fromShape(this, {
           wallRestriction: "move", // TODO: Allow selection of restriction type in behavior.
           maxRecursions: 10, // TODO: Make a module CONFIG? Option in the behavior?
         });

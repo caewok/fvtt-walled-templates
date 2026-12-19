@@ -95,7 +95,7 @@ export class LightWallSweep extends ClockwiseSweepShape {
    * @protected
    */
   _testEdgeInclusion(edge, edgeTypes) {
-    if ( !this._originContained && (edge.type === "innerBounds" || edge.type === "outerBounds") ) return false;
+    if ( !this.#originContained && (edge.type === "innerBounds" || edge.type === "outerBounds") ) return false;
     if ( !super._testEdgeInclusion(edge, edgeTypes) ) return false;
 
     // Eliminate all edges on the same side as origin is to a|b

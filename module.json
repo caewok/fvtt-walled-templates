@@ -45,7 +45,8 @@
   "documentTypes": {
     "RegionBehavior": {
       "autotarget": {},
-      "reflect": {}
+      "reflect": {},
+      "spread": {},
     }
   },
 

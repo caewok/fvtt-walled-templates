@@ -24,17 +24,20 @@ export class WalledShapeGeometry {
   /** @type {Point3d} */
   origin = new Point3d(0, 0, 0);
 
-  /** @type {PIXI.Polygon|PIXI.Circle|PIXI.Rectangle} */
-  baseShape;
+  /** @type {(PIXI.Polygon|PIXI.Circle|PIXI.Rectangle)[]} */
+  boundaryShapes = [];
 
-  /** @type {number} Pixel units */
+  /** @type {number<pixels>} */
   distance = 0;
 
-  /** @type {number} Radians */
+  /** @type {number<radians>} */
   direction = 0;
 
   /** @type {object} */
   options = {};
+
+  /** @type {object|RegionShapeData} */
+  shapeData = {};
 
   /** @type {ClockwiseSweepShape|LightWallSweep} */
   sweepClass = ClockwiseSweepShape;
@@ -48,36 +51,48 @@ export class WalledShapeGeometry {
    * @param {number} [opts.direction=0]               Direction in radians
    * @param {string} [opts.wallRestriction="move"]    Wall restriction type ("move", "sight", "sound", "light")
    * @param {number} [opts.maxRecursions=0]           Maximum bounce/spread depth
-   * @param {number} [opts.level=0]                   Current recursion depth
+   * @param {number} [opts.recursionLevel=0]                   Current recursion depth
    * @param {number|null} [opts.elevation=null]       Elevation for Wall Height / v14 vertical filtering
    */
-  constructor(baseShape, opts = {}) {
-    this.baseShape = baseShape;
-    this.origin.copyFrom(opts.origin ?? { x: baseShape.x ?? 0, y: baseShape.y ?? 0, z: 0 });
-    this.origin.roundDecimals();
-
-    this.distance = opts.distance ?? 0;
-    this.direction = opts.direction ?? 0;
-
+  constructor(shapeData = {}, opts = {}) {
+    this.origin.copyFrom(opts.origin ?? { x: shapeData.x ?? 0, y: shapeData.y ?? 0, z: 0 });
+    this.distance = opts.distance;
+    this.direction = opts.direction;
+    this.#recursionLevel = opts.recursionLevel || 0;
+    this.shapeData = { ...shapeData };
     this.options = {
       wallRestriction: "move",
-      maxRecursions: this.DEFAULT_MAX_RECURSIONS,
-      level: 0,
+      maxRecursions: this.constructor.DEFAULT_MAX_RECURSIONS,
       elevation: null,
-      gridded: false,
-      density: 0,
       ...opts
     };
+    this.options.rootDistance ??= this.distance;
+
+    // In most cases, probably better to create a new base shape that corresponds to the
+    // smaller size for this recursive level.
+    const baseShape = opts.baseShape ?? this.shapeBuilder(this.origin, this.distance, this.direction);
+    this.boundaryShapes.push(baseShape);
+    delete this.options.baseShape;
+  }
+
+  /** @type {number} */
+  #recursionLevel = 0;
+
+  get recursionLevel() { return this.#recursionLevel; }
+
+
+  /**
+   * Function that builds the shape at a given location, distance and direction for
+   * use in the recursion.
+   * @returns {PIXI.Polygon}
+   */
+  shapeBuilder(origin, distance, direction) {
+    throw Error("Must be defined by subclass.");
   }
 
   /** @type {boolean} */
   get doRecursion() {
-    return this.options.level < this.options.maxRecursions;
-  }
-
-  /** @type {Array<PIXI.Polygon|PIXI.Circle|PIXI.Rectangle>} */
-  get boundaryShapes() {
-    return [this.baseShape];
+    return this.#recursionLevel < this.options.maxRecursions;
   }
 
   /**
@@ -108,8 +123,9 @@ export class WalledShapeGeometry {
     const cfg = {
       type: this.options.wallRestriction,
       source: this,
-      boundaryShapes: this.boundaryShapes,
-      lightWall: this.options.lastReflectedEdge
+      boundaryShapes: [...this.boundaryShapes],
+      lightWall: this.options.lastReflectedEdge,
+      radius: this.distance,
     };
 
     // Vertical bounds support
@@ -172,133 +188,4 @@ export class WalledShapeGeometry {
   _generateSubGeometries(_sweep, _recursionTracker) {
     return [];
   }
-
-  // ----- Basic shapes, at origin ----- //
-
-  /**
-   * Ray shape, based on foundry.canvas.placeables.MeasuredTemplate.getRayShape.
-   * @param {number} distance       Length of the ray, in pixel units
-   * @param {number} direction      Direction of the ray, in radians
-   * @param {number} width          Width of the ray, in pixel units
-   * @param {boolean} [gridded=false]       If true, use the gridded form
-   * @returns {PIXI.Polygon} Polygon shape, originating at 0,0.
-   */
-  static getRayShape(distance, direction, width, gridded = false) {
-    const tmpPts = PIXI.Point.createN(4);
-    const [p00, p01, p10, p11] = tmpPts;
-
-    origin2d.fromAngle(direction - Math.PI_1_2, distance, p00); // Minus 90º.
-    origin2d.fromAngle(direction + Math.PI_1_2, distance, p01); // Plus 90º.
-
-    // Grid ray.
-    if ( gridded ) {
-      const dir = Math.toDegrees(direction);
-      const dist = pixelsToGridUnits(distance);
-      p10.copyFrom(canvas.grid.getTranslatedPoint(p00, dir, dist));
-      p11.copyFrom(canvas.grid.getTranslatedPoint(p01, dir, dist));
-
-    // Euclidean ray.
-    } else {
-      p00.fromAngle(direction, distance, p10);
-      p01.fromAngle(direction, distance, p11);
-    }
-
-    const out = new PIXI.Polygon(p00, p10, p11, p01);
-    tmpPts.forEach(pt => pt.release());
-    return out;
-  }
-
-  /**
-   * Circle shape, based on foundry.canvas.placeables.MeasuredTemplate.getCircleShape.
-   * @param {number} distance       Length of the ray, in pixel units
-   * @param {boolean} [gridded=false]       If true, use the gridded form
-   * @returns {PIXI.Circle|PIXI.Polygon} Circle shape, originating at 0,0.
-   */
-  static getCircleShape(distance, gridded = false) {
-    // Grid circle.
-    if ( gridded ) return new PIXI.Polygon(canvas.grid.getCircle(origin2d, pixelsToGridUnits(distance)));
-
-    // Euclidean circle.
-    else return new PIXI.Circle(0, 0, distance);
-  }
-
-  /**
-   * Ellipse shape.
-   * @param {number} distance       Length of the ray, in pixel units
-   * @param {boolean} [gridded=false]       If true, use the gridded form
-   * @returns {Ellipse|PIXI.Polygon} Circle shape, originating at 0,0.
-   */
-  static getEllipseShape(radiusX, radiusY, rotation, gridded = false) {
-    // Grid ellipse.
-    if ( gridded ) {
-      const distX = pixelsToGridUnits(radiusX);
-      const distY = pixelsToGridUnits(radiusY);
-      const rot = Math.toDegrees(rotation);
-      return new PIXI.Polygon(canvas.grid.getEllipse(origin2d, distX, distY, rot));
-    }
-
-    // Euclidean ellipse.
-    else {
-      const out = new Ellipse(0, 0, radiusX, radiusY);
-      out.radians = rotation;
-      return out;
-    }
-  }
-
-  /**
-   * Cone shape.
-   * @param {number} distance       Length of the cone, in pixel units
-   * @param {number} direction      Direction of the cone, in radians
-   * @param {number} angle          Angle of the cone, in radians
-   * @param {boolean} [gridded=false]       If true, use the gridded form
-   * @param {"round"|"flat"|"semicircle"} [curvature="round"]      Type of cone top
-   * @returns {PIXI.Polygon} Polygon shape, originating at 0,0.
-   */
-  static getConeShape(distance, direction, angle, density, gridded = false, curvature = "round") {
-    if ( (distance <= 0) || (angle <= 0) ) return new PIXI.Polygon();
-
-    if ( gridded ) {
-      const dist = pixelsToGridUnits(distance);
-      const dir = Math.toDegrees(direction);
-      const theta = Math.toDegrees(angle);
-      return new PIXI.Polygon(canvas.grid.getCone(origin2d), dist, dir, theta);
-    }
-    return ShapeBuilder.construct2dConeShape(origin2d, distance, angle, direction, curvature, density);
-  }
-
-  /**
-   * Rectangle shape.
-   * @param {number} distance       Length of the rectangle, in pixel units
-   * @param {number} direction      Direction of the rectangle, in radians
-   * @param {boolean} [gridded=false]       If true, use the gridded form
-   * @returns {PIXI.Rectangle} Originating at 0,0.
-   */
-  static getRectShape(distance, direction, gridded = false) {
-    using endpoint = PIXI.Point.tmp;
-    if ( gridded ) {
-      const dist = pixelsToGridUnits(distance);
-      const dir = Math.toDegrees(direction);
-      endpoint.copyFrom(canvas.grid.getTranslatedPoint(origin2d, direction, distance));
-    } else origin2d.fromAngle(direction, distance, endpoint);
-    return new PIXI.Rectangle(0, 0, endpoint.x, endpoint.y).normalize();
-  }
-
-  /**
-   * Line shape.
-   * @param {number} distance
-   * @param {number} direction
-   * @param {number} width
-   * @param {boolean} [gridded=false]       If true, use the gridded form
-   * @returns {PIXI.Polygon} Line anchor will be at 0,0.
-   */
-  static getLineShape(distance, direction, width, gridded = false) {
-    if ( gridded ) {
-      const length = pixelsToGridUnits(distance);
-      const dir = Math.toDegrees(direction);
-      const w = pixelsToGridUnits(width);
-      return new PIXI.Polygon(canvas.grid.getLine(origin2d, length, w, dir));
-    }
-    return ShapeBuilder.rectangularRayFromPoint(origin2d, direction, distance, width);
-  }
-
 }

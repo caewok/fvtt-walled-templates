@@ -7,21 +7,24 @@ PIXI
 
 import { Point3d } from "./geometry/3d/Point3d.js";
 import { WalledShapeGeometry } from "./WalledShapeGeometry.js";
-
-const tmpPt = new PIXI.Point();
+import { gridUnitsToPixels, pixelsToGridUnits } from "./geometry/util.js";
+import { ShapeBuilder } from "./geometry/ShapeBuilder.js";
 
 export class AbstractSpreadShapeGeometry extends WalledShapeGeometry {
+
+  /** @type {boolean} */
+  static RECTANGULAR = false;
+
   /**
-   * @param {PIXI.Polygon|PIXI.Circle|PIXI.Rectangle} baseShape
+   * @param {object|RegionShapeData} shapeData
    * @param {object} opts
-   * @param {Function} opts.shapeBuilder   Callback: (origin2d, remainingDistance, direction) => PIXI.Shape
    * @param {number} [opts.cornerSpacer=10] Pixel offset away from wall corner to prevent sweep clipping
    * @param {boolean} [opts.isRectangular=false] If true, splits corner spreads into 4 directional quadrants
    */
-  constructor(baseShape, opts = {}) {
+  constructor(shapeData = {}, opts = {}) {
     opts.cornerSpacer ??= 10;
     opts.isRectangular ??= false;
-    super(baseShape, opts);
+    super(shapeData, opts);
   }
 
   /** @override */
@@ -35,11 +38,11 @@ export class AbstractSpreadShapeGeometry extends WalledShapeGeometry {
   }
 
   _generateSpreadsFromCorner(cornerKey, edgesEncountered, cornerTracker) {
-    const corner = PIXI.Point.invertKey(cornerKey);
+    using corner = PIXI.Point.invertKey(cornerKey);
     const origin2d = this.origin.to2d();
 
     // If rectangular, ensure corner is inside current bounds
-    if ( this.options.isRectangular && !this.baseShape.getBounds().contains(corner.x, corner.y) ) {
+    if ( this.constructor.RECTANGULAR && !this.boundaryShapes[0].getBounds().contains(corner.x, corner.y) ) {
       corner.release();
       return null;
     }
@@ -58,7 +61,7 @@ export class AbstractSpreadShapeGeometry extends WalledShapeGeometry {
     }
     cornerTracker.set(cornerKey, dist);
 
-    const extendedCorner = extendCornerFromWalls(
+    using extendedCorner = extendCornerFromWalls(
       cornerKey,
       edgesEncountered,
       origin2d,
@@ -67,42 +70,40 @@ export class AbstractSpreadShapeGeometry extends WalledShapeGeometry {
     const remainingDistance = this.distance - dist;
     const newOrigin = Point3d.tmp.set(extendedCorner.x, extendedCorner.y, this.origin.z);
 
-    if ( this.options.isRectangular ) {
+    if ( this.constructor.RECTANGULAR ) {
       return this.#buildRectangularSpreads(newOrigin, remainingDistance);
     }
 
-    const nextShape = this.options.shapeBuilder(extendedCorner, remainingDistance, this.direction);
     const opts = {
       ...this.options,
-      level: this.options.level + 1,
+      recursionLevel: this.recursionLevel + 1,
       origin: newOrigin,
       distance: remainingDistance
     };
 
-    extendedCorner.release();
-    corner.release();
-    return [new this.constructor(nextShape, opts)];
+    return [new this.constructor(this.shapeData, opts)];
   }
 
   #buildRectangularSpreads(newOrigin, remainingDistance) {
-    const enclosingFrame = this.baseShape.getBounds();
+    const enclosingFrame = this.boundaryShapes[0].getBounds();
     const origin2d = newOrigin.to2d();
     const spreads = [];
 
     for ( let i = 0; i < 4; i += 1 ) {
       const dir = Math.normalizeRadians(this.direction + (Math.PI * 0.5 * i));
-      const rawShape = this.options.shapeBuilder(origin2d, remainingDistance, dir);
+      const rawShape = this.shapeBuilder(origin2d, remainingDistance, dir);
       const ixBounds = rawShape.getBounds().intersection(enclosingFrame);
       if ( ixBounds.width <= 0 || ixBounds.height <= 0 ) continue;
 
       const opts = {
         ...this.options,
-        level: this.options.level + 1,
+        recursionLevel: this.recursionLevel + 1,
         origin: newOrigin.clone(),
         direction: dir,
-        distance: Math.hypot(ixBounds.width, ixBounds.height)
+        distance: remainingDistance,
+        baseShape: ixBounds,
       };
-      spreads.push(new this.constructor(ixBounds, opts));
+      spreads.push(new this.constructor(this.shapeData, opts));
     }
     return spreads;
   }
@@ -145,7 +146,7 @@ function extendCornerFromWalls(cornerKey, edgeSet, origin, cornerSpacer = 10) {
   const dir = averageSegments(ccw.A, ccw.B, cw.B);
 
   const outPoint = PIXI.Point.tmp;
-  ccw.A.add(dir.multiplyScalar(cornerSpacer, outPoint), outPoint);
+  ccw.A.add(dir.multiplyScalar(cornerSpacer, outPoint).normalize(outPoint), outPoint);
 
   const oPcw = orient(cw.A, cw.B, outPoint);
   const oTcw = orient(cw.A, cw.B, origin);
@@ -181,171 +182,184 @@ function averageSegments(a, b, c, outPoint) {
 }
 
 export class SpreadConeGeometry extends AbstractSpreadShapeGeometry {
-  /**
-   * @param {PIXI.Polygon} baseShape
-   * @param {object} opts
-   * @param {Function} opts.shapeBuilder   Callback: (origin2d, remainingDistance, direction) => PIXI.Shape
-   * @param {number} [opts.cornerSpacer=10] Pixel offset away from wall corner to prevent sweep clipping
-   */
-  constructor(baseShape, opts = {}) {
-    opts.isRectangular = false;
-    super(baseShape, opts);
 
-    opts.shapeBuilder ??= (origin, dist, dir) => {
-      const { angle, density, gridded, curvature } = this.options;
-      this.constructor.getConeShape(dist, dir, angle, density, gridded, curvature)
-        .translate(origin.x, origin.y);
-    };
+  /** @type {boolean} */
+  static RECTANGULAR = false;
+
+  /**
+   * @param {object|ConeShapeData} shapeData
+   * @param {object} opts
+   */
+  constructor(shapeData = {}, opts = {}) {
+    opts.direction ??= shapeData.rotationRad ?? Math.toRadians(shapeData.rotation ?? 0);
+    opts.distance ??= shapeData.radius ?? gridUnitsToPixels(shapeData.radiusGridded ?? 0);
+    super(shapeData, opts);
   }
 
-  /**
-   * From a cone.
-   * @param {ConeShapeData} shape
-   */
-  static fromConeShape(shape, opts = {}) {
-    opts.distance ??= shape.radius;
-    opts.direction ??= Math.toRadians(shape.rotation);
-    opts.angle ??= Math.toRadians(shape.angle);
-    opts.density ??= PIXI.Circle.approximateVertexDensity(Math.max(opts.distance, canvas.grid.size));
-    opts.curvature ??= shape.curvature;
-    opts.gridded ??= shape.gridBased;
-    const baseShape = this.getConeShape(opts.distance, opts.direction, opts.angle, opts.density, opts.gridded)
-      .translate(shape.x, shape.y);
-    opts.shapeBuilder ??= (origin, dist, dir) => {
-      return this.getConeShape(dist, dir, opts.angle, opts.density, opts.gridded)
-        .translate(origin.x, origin.y);
-    };
-    return new this(baseShape, {
-      origin: tmpPt.set(shape.x, shape.y),
-      elevation: shape.parent.elevation.top - shape.parent.elevation, // TODO: Handle elevation range; pass top and bottom.
-      ...opts,
-    });
+  shapeBuilder(origin, distance, direction) {
+    return ShapeBuilder.fromConeShape({
+      ...this.shapeData,
+
+      x: origin.x,
+      y: origin.y,
+      radius: distance,
+      rotationRad: direction,
+
+      // Quicker to remove than to recalculate.
+      radiusGridded: null,
+      rotation: null,
+    })[0];
+  }
+
+  static fromShape(shapeData, opts = {}) {
+    // Add in grid units and radians.
+    shapeData = { ...shapeData };
+    shapeData.radiusGridded = pixelsToGridUnits(shapeData.radius);
+    shapeData.angleRad = Math.toRadians(shapeData.angle);
+    shapeData.rotationRad = Math.toRadians(shapeData.rotation);
+    return new this(shapeData, opts);
   }
 }
 
 export class SpreadCircleGeometry extends AbstractSpreadShapeGeometry {
-  /**
-   * @param {PIXI.Polygon|PIXI.Circle} baseShape
-   * @param {object} opts
-   * @param {Function} opts.shapeBuilder   Callback: (origin2d, remainingDistance, direction) => PIXI.Shape
-   * @param {number} [opts.cornerSpacer=10] Pixel offset away from wall corner to prevent sweep clipping
-   */
-  constructor(baseShape, opts = {}) {
-    opts.isRectangular = false;
-    super(baseShape, opts);
 
-    opts.shapeBuilder ??= (origin, dist) => this.constructor.getCircleShape(dist, this.options.gridded)
-      .translate(origin.x, origin.y);
+  /** @type {boolean} */
+  static RECTANGULAR = false;
+
+  /**
+   * @param {object|CircleShapeData} shapeData
+   * @param {object} opts
+   */
+  constructor(shapeData = {}, opts = {}) {
+    opts.distance ??= shapeData.radius ?? gridUnitsToPixels(shapeData.radiusGridded ?? 0);
+    super(shapeData, opts);
   }
 
-  /**
-   * From a circle.
-   * @param {CircleShapeData} shape
-   */
-  static fromCircleShape(shape, opts = {}) {
-    opts.distance ??= shape.radius;
-    opts.gridded ??= shape.gridBased;
-    const baseShape = this.getCircleShape(opts.distance, opts.gridded).translate(shape.x, shape.y);
-    opts.shapeBuilder ??= (origin, dist, dir) => {
-      return this.getCircleShape(dist, opts.gridded)
-        .translate(origin.x, origin.y);
-    };
-    return this(baseShape, {
-      origin: tmpPt.set(shape.x, shape.y),
-      elevation: shape.parent.elevation.top - shape.parent.elevation, // TODO: Handle elevation range; pass top and bottom.
-      ...opts,
-    });
+  shapeBuilder(origin, distance) {
+    return ShapeBuilder.fromCircleShape({
+      ...this.shapeData,
+
+      x: origin.x,
+      y: origin.y,
+      radius: distance,
+
+      // Quicker to remove than to recalculate.
+      radiusGridded: null,
+    })[0];
+  }
+
+  static fromShape(shapeData, opts = {}) {
+    // Add in grid units and radians.
+    shapeData = { ...shapeData };
+    shapeData.radiusGridded = pixelsToGridUnits(shapeData.radius);
+    return new this(shapeData, opts);
   }
 }
 
 export class SpreadEllipseGeometry extends AbstractSpreadShapeGeometry {
-  /**
-   * @param {PIXI.Polygon|PIXI.Ellipse|PIXI.Circle} baseShape
-   * @param {object} opts
-   * @param {Function} opts.shapeBuilder   Callback: (origin2d, remainingDistance, direction) => PIXI.Shape
-   * @param {number} [opts.cornerSpacer=10] Pixel offset away from wall corner to prevent sweep clipping
-   */
-  constructor(baseShape, opts = {}) {
-    opts.radiusX ??= opts.distance ?? opts.radius ?? 1;
-    opts.radiuxY ??= opts.distance ?? opts.radius ?? 1;
-    opts.ratioX = opts.radiusX > opts.radiusY ? 1 : opts.radiusX / opts.radiusY;
-    opts.ratioY = opts.radiusY > opts.radiusX ? 1 : opts.radiusY / opts.radiusX;
-    opts.isRectangular = true;
-    super(baseShape, opts);
 
-    opts.shapeBuilder ??= (origin, dist, dir) => {
-      const { ratioX, ratioY, gridded } = this.options;
-      const radiusX = dist * ratioX;
-      const radiusY = dist * ratioY;
-      return this.constructor.getEllipseShape(radiusX, radiusY, dir, gridded)
-        .translate(origin.x, origin.y);
-    };
+  /** @type {boolean} */
+  static RECTANGULAR = true;
+
+  /**
+   * @param {object|EllipseShapeData} shapeData
+   * @param {object} opts
+   */
+  constructor(shapeData = {}, opts = {}) {
+    opts.direction ??= shapeData.rotationRad ?? Math.toRadians(shapeData.rotation ?? 0);
+    if ( !opts.distance ) {
+      const radiusX = shapeData.radiusX ?? gridUnitsToPixels(shapeData.radiusXGridded ?? 0);
+      const radiusY = shapeData.radiusY ?? gridUnitsToPixels(shapeData.radiusYGridded ?? 0);
+      opts.distance = Math.max(radiusX, radiusY);
+    }
+    super(shapeData, opts);
   }
 
-  /**
-   * From an ellipse.
-   * @param {EllipseShapeData} shape
-   */
-  static fromEllipseShape(shape, opts = {}) {
-    opts.radiusX ??= shape.radiusX;
-    opts.radiuxY ??= shape.radiusY;
-    opts.ratioX = opts.radiusX > opts.radiusY ? 1 : opts.radiusX / opts.radiusY;
-    opts.ratioY = opts.radiusY > opts.radiusX ? 1 : opts.radiusY / opts.radiusX;
-    opts.distance ??= Math.max(opts.radiusX, opts.radiusY);
-    opts.gridded ??= shape.gridBased;
-    const baseShape = this.getEllipseShape(opts.radiusX, opts.radiusY, opts.distance, opts.gridded)
-      .translate(shape.x, shape.y);
-    opts.shapeBuilder ??= (origin, dist, dir) => {
-      const { ratioX, ratioY, gridded } = this.options;
-      const radiusX = dist * ratioX;
-      const radiusY = dist * ratioY;
-      return this.constructor.getEllipseShape(radiusX, radiusY, dir, gridded)
-        .translate(origin.x, origin.y);
-    };
-    return this(baseShape, {
-      origin: tmpPt.set(shape.x, shape.y),
-      elevation: shape.parent.elevation.top - shape.parent.elevation, // TODO: Handle elevation range; pass top and bottom.
-      ...opts,
-    });
+  shapeBuilder(origin, distance, direction) {
+    // The x and y radii should change proportionately to the distance.
+    const ratio = distance / this.options.rootDistance;
+    const shapeData = this.shapeData;
+    const oldRadiusX = shapeData.radiusX ?? gridUnitsToPixels(shapeData.radiusXGridded ?? 0);
+    const oldRadiusY = shapeData.radiusY ?? gridUnitsToPixels(shapeData.radiusYGridded ?? 0);
+    const radiusX = oldRadiusX * ratio;
+    const radiusY = oldRadiusY * ratio;
+
+    return ShapeBuilder.fromEllipseShape({
+      ...shapeData,
+
+      x: origin.x,
+      y: origin.y,
+      radiusX,
+      radiusY,
+      rotationRad: direction,
+
+      // Quicker to remove than to recalculate.
+      radiusGridded: null,
+      rotation: null,
+    })[0];
+  }
+
+  static fromShape(shapeData, opts = {}) {
+    // Add in grid units and radians.
+    shapeData = { ...shapeData };
+    shapeData.radiusXGridded = pixelsToGridUnits(shapeData.radiusX);
+    shapeData.radiusYGridded = pixelsToGridUnits(shapeData.radiusY);
+    shapeData.rotationRad = Math.toRadians(shapeData.rotation);
+    return new this(shapeData, opts);
   }
 }
 
 export class SpreadRectangleGeometry extends AbstractSpreadShapeGeometry {
-  /**
-   * @param {PIXI.Polygon|PIXI.Rectangle} baseShape
-   * @param {object} opts
-   * @param {Function} opts.shapeBuilder   Callback: (origin2d, remainingDistance, direction) => PIXI.Shape
-   * @param {number} [opts.cornerSpacer=10] Pixel offset away from wall corner to prevent sweep clipping
-   */
-  constructor(baseShape, opts = {}) {
-    opts.isRectangular = true;
-    super(baseShape, opts);
 
-    opts.shapeBuilder ??= (origin, dist) => {
-      const { direction, gridded } = this.options;
-      this.constructor.getRectShape(dist, direction, gridded)
-        .translate(origin.x, origin.y);
-    };
+  /** @type {boolean} */
+  static RECTANGULAR = true;
+
+  /**
+   * @param {object|RectangleShapeData} shapeData
+   * @param {object} opts
+   */
+  constructor(shapeData = {}, opts = {}) {
+    opts.direction ??= shapeData.rotationRad ?? Math.toRadians(shapeData.rotation ?? 0);
+    if ( !opts.distance ) {
+      const width = shapeData.width ?? gridUnitsToPixels(shapeData.widthGridded ?? 0);
+      const height = shapeData.height ?? gridUnitsToPixels(shapeData.heightGridded ?? 0);
+      opts.distance = Math.max(width, height);
+    }
+    super(shapeData, opts);
   }
 
-  /**
-   * From a rectangle.
-   * @param {RectangleShapeData} shape
-   */
-  static fromRectangleShape(shape, opts = {}) {
-    opts.distance ??= shape.length;
-    opts.direction ??= Math.toRadians(shape.rotation);
-    opts.gridded ??= shape.gridBased;
-    const baseShape = this.getRectShape(opts.distance, opts.direction, opts.gridded);
-    opts.shapeBuilder ??= (origin, dist, dir) => {
-      return this.getRectShape(dist, dir, opts.gridded)
-        .translate(origin.x, origin.y);
-    };
-    return this(baseShape, {
-      origin: tmpPt.set(shape.x, shape.y),
-      elevation: shape.parent.elevation.top - shape.parent.elevation, // TODO: Handle elevation range; pass top and bottom.
-      ...opts,
-    });
+  shapeBuilder(origin, distance, direction) {
+    // The width/length should change proportionately to the distance.
+    const ratio = distance / this.options.rootDistance;
+    const shapeData = this.shapeData;
+    const oldHeight = shapeData.height ?? gridUnitsToPixels(shapeData.heightGridded ?? 0);
+    const oldWidth = shapeData.width ?? gridUnitsToPixels(shapeData.widthGridded ?? 0);
+    const height = oldHeight * ratio;
+    const width = oldWidth * ratio;
+
+    return ShapeBuilder.fromRectangleShape({
+      ...this.shapeData,
+
+      x: origin.x,
+      y: origin.y,
+      height,
+      width,
+      rotationRad: direction,
+
+      // Quicker to remove than to recalculate.
+      heightGridded: null,
+      widthGridded: null,
+      rotation: null,
+    })[0];
+  }
+
+  static fromShape(shapeData, opts = {}) {
+    // Add in grid units and radians.
+    shapeData = { ...shapeData };
+    shapeData.heightGridded = pixelsToGridUnits(shapeData.height);
+    shapeData.widthGridded = pixelsToGridUnits(shapeData.width);
+    shapeData.rotationRad = Math.toRadians(shapeData.rotation);
+    return new this(shapeData, opts);
   }
 }
 

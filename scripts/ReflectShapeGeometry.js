@@ -8,113 +8,103 @@ PIXI
 import { Point3d } from "./geometry/3d/Point3d.js";
 import { LightWallSweep } from "./ClockwiseSweepLightWall.js";
 import { WalledShapeGeometry } from "./WalledShapeGeometry.js";
+import { gridUnitsToPixels, pixelsToGridUnits } from "./geometry/util.js";
+import { ShapeBuilder } from "./geometry/ShapeBuilder.js";
 
 const MIN_PARALLEL_EPSILON = 1e-04;
 const MIN_DIST_EPSILON = 1 + MIN_PARALLEL_EPSILON;
 
-const tmpPt = new PIXI.Point();
-
 class AbstractReflectShapeGeometry extends WalledShapeGeometry {
+
+  sweepClass = LightWallSweep;
+
   /**
-   * @param {PIXI.Polygon} baseShape
+   * @param {object|RegionShapeData} shapeData
    * @param {object} opts
    */
-  constructor(baseShape, opts = {}) {
+  constructor(shapeData = {}, opts = {}) {
     opts.lastReflectedEdge ??= null;
-    super(baseShape, opts);
+    super(shapeData, opts);
+  }
+
+  _generateSubGeometries(sweep) {
+    return this._findMirrorSegments(sweep).map(segment => {
+      const { origin, direction } = this.constructor.mirror(this.origin, this.direction, segment.a, segment.b);
+      return new this.constructor(this.shapeData, {
+        ...this.options,
+        recursionLevel: this.recursionLevel + 1,
+        lastReflectedEdge: segment,
+        origin: Point3d.tmp.set(origin.x, origin.y, this.origin.z),
+        distance: this.distance, // Measured from the virtual origin, so unchanged.
+        direction,
+      });
+    });
   }
 
   // ----- NOTE: Static reflection calculation ----- //
 
   /**
-   * Calculate the reflection vector Rr = Ri - 2 * N * (Ri · N) off an edge.
+   * Calculate the mirrored direction.
+   * @param {Point3d|PIXI.Point} origin
+   * @param {PIXI.Point} direction
+   * @param {PIXI.Point} a
+   * @param {PIXI.Point} b
    */
-  static reflectRayOffEdge(ray, edge, reflectionPoint) {
-    if ( !reflectionPoint ) {
-      const ix = foundry.utils.lineLineIntersection(ray.A, ray.B, edge.a, edge.b);
-      if ( !ix ) return null;
-      reflectionPoint = PIXI.Point.fromObject(ix);
-    }
-
-    const delta = edge.b.subtract(edge.a, PIXI.Point.tmp);
-    const normals = [
-      PIXI.Point.tmp.set(-delta.y, delta.x),
-      PIXI.Point.tmp.set(delta.y, -delta.x)
-    ].map(n => n.normalize(n));
-
-    const nRefl0 = reflectionPoint.add(normals[0], PIXI.Point.tmp);
-    const nRefl1 = reflectionPoint.add(normals[1], PIXI.Point.tmp);
-
-    const N = PIXI.Point.distanceSquaredBetween(ray.A, nRefl0) < PIXI.Point.distanceSquaredBetween(ray.A, nRefl1)
-      ? normals[0]
-      : normals[1];
-
-    const Ri = reflectionPoint.subtract(ray.A, PIXI.Point.tmp);
-    const dot = Ri.dot(N);
-    const Rr = PIXI.Point.tmp;
-    Ri.subtract(N.multiplyScalar(2 * dot, Rr), Rr);
-
-    const reflectionRay = new foundry.canvas.geometry.Ray(reflectionPoint, reflectionPoint.add(Rr));
-    PIXI.Point.release(delta, normals[0], normals[1], Ri, nRefl0, nRefl1);
-
-    return { reflectionPoint, reflectionRay, Rr };
+  static mirror(origin, direction, a, b) {
+    using delta = b.subtract(a);
+    using oa = origin.to2d().subtract(a);
+    const t = oa.dot(delta) / delta.dot2();
+    const newOrigin = PIXI.Point.tmp; // Ignores z
+    // (2 * (a + t * delta)) - origin
+    delta
+      .multiplyScalar(t, newOrigin)
+      .add(a, newOrigin)
+      .multiplyScalar(2, newOrigin)
+      .subtract(origin, newOrigin);
+    return {
+      origin: newOrigin,
+      direction: (2 * Math.atan2(delta.y, delta.x)) - direction,
+    };
   }
-
 }
 
 export class ReflectConeGeometry extends AbstractReflectShapeGeometry {
 
-  sweepClass = LightWallSweep;
-
   /**
-   * @param {PIXI.Polygon} baseShape
+   * @param {object|ConeShapeData} shapeData
    * @param {object} opts
-   * @param {number} [opts.angle=0]            Cone angle in radians
-   * @param {"flat"|"rounded"|"semicircle"} [opts.curvature="flat"]   Cone type
-   * @param {}
-   * @param {Function} opts.shapeBuilder       Callback:
-   *                                           (origin2d, remainingDist, direction, angle) => PIXI.Polygon
    */
-  constructor(baseShape, opts = {}) {
-    super(baseShape, opts);
-
-    this.options.shapeBuilder = opts.shapeBuilder ?? ((origin, dist, dir) => {
-      const { angle, density, gridded, curvature } = this.options;
-      return this.constructor.getConeShape(dist, dir, angle, density, gridded, curvature)
-        .translate(origin.x, origin.y);
-    });
+  constructor(shapeData = {}, opts = {}) {
+    opts.direction ??= shapeData.rotationRad ?? Math.toRadians(shapeData.rotation ?? 0);
+    opts.distance ??= shapeData.radius ?? gridUnitsToPixels(shapeData.radiusGridded ?? 0);
+    super(shapeData, opts);
   }
 
-  // ----- NOTE: Static factory methods for region shapes ----- //
+  shapeBuilder(origin, distance, direction) {
+    return ShapeBuilder.fromConeShape({
+      ...this.shapeData,
 
-  /**
-   * From a cone.
-   * @param {ConeShapeData} shape
-   */
-  static fromConeShape(shape, opts = {}) {
-    opts.distance ??= shape.radius;
-    opts.direction ??= Math.toRadians(shape.rotation);
-    opts.angle ??= Math.toRadians(shape.angle);
-    opts.density ??= PIXI.Circle.approximateVertexDensity(Math.max(opts.distance, canvas.grid.size));
-    opts.curvature ??= shape.curvature;
-    opts.gridded ??= shape.gridBased;
-    const baseShape = this.getConeShape(opts.distance, opts.direction, opts.angle, opts.density, opts.gridded)
-      .translate(shape.x, shape.y);
-    opts.shapeBuilder ??= (origin, dist, dir) => {
-      return this.getConeShape(dist, dir, opts.angle, opts.density, opts.gridded)
-        .translate(origin.x, origin.y);
-    };
-    return new this(baseShape, {
-      origin: tmpPt.set(shape.x, shape.y),
-      elevation: shape.parent.elevation.top - shape.parent.elevation, // TODO: Handle elevation range; pass top and bottom.
-      ...opts,
-    });
+      x: origin.x,
+      y: origin.y,
+      radius: distance,
+      rotationRad: direction,
+
+      // Quicker to remove than to recalculate.
+      radiusGridded: null,
+      rotation: null,
+    })[0];
   }
 
-  /** @override */
-  _generateSubGeometries(sweep) { return this.#generateConeReflections(sweep); }
+  static fromShape(shapeData, opts = {}) {
+    // Add in grid units and radians.
+    shapeData = { ...shapeData };
+    shapeData.radiusGridded = pixelsToGridUnits(shapeData.radius);
+    shapeData.angleRad = Math.toRadians(shapeData.angle);
+    shapeData.rotationRad = Math.toRadians(shapeData.rotation);
+    return new this(shapeData, opts);
+  }
 
-  #generateConeReflections(sweep) {
+  _findMirrorSegments(sweep) {
     const maxDist = this.distance;
     const maxDist2 = maxDist ** 2;
     const origin2d = this.origin.to2d();
@@ -123,25 +113,23 @@ export class ReflectConeGeometry extends AbstractReflectShapeGeometry {
     const {
       closestPointToSegment,
       orient2dFast,
-      lineLineIntersection,
-      lineSegmentIntersects,
       lineCircleIntersection
     } = foundry.utils;
 
     const sweepEdges = [...sweep.iterateEdges({ close: true })]
-      .filter(e => !orient2dFast(e.A, e.B, origin2d).almostEqual(0))
-      .map(e => ({ a: e.A, b: e.B }));
+      .filter(e => !orient2dFast(e.a, e.b, origin2d).almostEqual(0));
 
-    const lastReflected = this.options.lastReflectedEdge;
-    const oLastReflected = lastReflected
-      ? Math.sign(orient2dFast(lastReflected.a, lastReflected.b, origin2d))
-      : undefined;
+    // The origin is behind the last mirror.
+    // Only edges reaching past that mirror count.
+    const last = this.options.lastReflectedEdge;
+    const virtualSide = last ? Math.sign(orient2dFast(last.a, last.b, origin2d)) : 0;
+    const isBehindLast = pt => orient2dFast(last.a, last.b, pt) * virtualSide >= 0;
 
     const reflectingEdges = [];
     for ( const edge of sweep.edgesEncountered ) {
-      if ( lastReflected ) {
-        if ( edge.id === lastReflected.id ) continue;
-        if ( Math.sign(orient2dFast(edge.a, edge.b, origin2d)) === oLastReflected ) continue;
+      if ( last ) {
+        if ( edge.id === last.id ) continue;
+        if ( isBehindLast(edge.a) && isBehindLast(edge.b) ) continue;
       }
 
       const closestPt = closestPointToSegment(origin2d, edge.a, edge.b);
@@ -190,46 +178,11 @@ export class ReflectConeGeometry extends AbstractReflectShapeGeometry {
         reflectingEdges.push({
           a: PIXI.Point.fromObject(leftIx),
           b: PIXI.Point.fromObject(rightIx),
-          edge: sweepEdge,
-          id: sweepEdge.id
+          id: edge.id
         });
       }
     }
-
-    const subCones = [];
-    for ( const reflectingEdge of reflectingEdges ) {
-      const reflection = this.constructor.reflectRayOffEdge(dirRay, reflectingEdge);
-      if ( !reflection ) continue;
-
-      const { reflectionPoint, reflectionRay, Rr } = reflection;
-      const reflectionDist = PIXI.Point.distanceBetween(origin2d, reflectionPoint);
-      if ( reflectionDist <= 1 ) continue;
-
-      const remainingDist = maxDist - reflectionDist;
-      if ( remainingDist < 1 ) continue;
-
-      // Project virtual shadow-cone origin behind the wall
-      const shadowConeV = Rr.normalize().multiplyScalar(reflectionDist);
-      const shadowConeOrigin = reflectionPoint.subtract(shadowConeV);
-      const nextShape = this.options.shapeBuilder(
-        shadowConeOrigin,
-        remainingDist,
-        reflectionRay.angle,
-        this.options.angle
-      );
-
-      const opts = {
-        ...this.options,
-        level: this.options.level + 1,
-        lastReflectedEdge: reflectingEdge,
-        direction: reflectionRay.angle,
-        origin: new Point3d(shadowConeOrigin.x, shadowConeOrigin.y, this.origin.z),
-        distance: remainingDist
-      };
-      subCones.push(new this.constructor(nextShape, opts));
-    }
-
-    return subCones;
+    return reflectingEdges;
   }
 
   #findConeEdgeIntersection(origin, maxDist, wallA, wallB, targetEdgePt, otherEdgePt) {
@@ -247,122 +200,57 @@ export class ReflectConeGeometry extends AbstractReflectShapeGeometry {
   }
 }
 
-export class ReflectRayGeometry extends AbstractReflectShapeGeometry {
+export class ReflectLineGeometry extends AbstractReflectShapeGeometry {
   /**
-   * @param {PIXI.Polygon} baseShape
+   * @param {LineShapeData} shapeData
    * @param {object} opts
-   * @param {number} [opts.width=0]            Ray width in pixels (required for "ray" mode)
-   * @param {Function} opts.shapeBuilder       Callback:
-   *                                           (origin2d, remainingDist, direction, angleOrWidth) => PIXI.Polygon
    */
-  constructor(baseShape, opts = {}) {
-    opts.width ??= 0;
-    super(baseShape, opts);
-
-    this.options.shapeBuilder = opts.shapeBuilder ?? ((origin, dist, dir) => {
-      const { width, gridded } = this.options;
-      return this.constructor.getRayShape(dist, dir, width, gridded)
-        .translate(origin.x, origin.y);
-    });
+  constructor(shapeData = {}, opts = {}) {
+    opts.direction ??= shapeData.rotationRad ?? Math.toRadians(shapeData.rotation ?? 0);
+    opts.distance ??= shapeData.length ?? gridUnitsToPixels(shapeData.lengthGridded ?? 0);
+    super(shapeData, opts);
   }
 
-  // ----- NOTE: Static factory methods for region shapes ----- //
+  shapeBuilder(origin, distance, direction) {
+    return ShapeBuilder.fromLineShape({
+      ...this.shapeData,
 
-  /**
-   * From a rectangle.
-   * @param {RectangleShapeData} shape
-   */
-  static fromRectangleShape(shape, opts = {}) {
-    opts.distance ??= shape.length;
-    opts.direction ??= Math.toRadians(shape.rotation);
-    opts.gridded ??= shape.gridBased;
-    const baseShape = this.getRectShape(opts.distance, opts.direction, opts.gridded).translate(shape.x, shape.y);
-    opts.shapeBuilder ??= (origin, dist, dir) => {
-      return this.getRectShape(dist, dir, opts.gridded)
-        .translate(origin.x, origin.y);
-    };
-    return this(baseShape, {
-      origin: tmpPt.set(shape.x, shape.y),
-      elevation: shape.parent.elevation.top - shape.parent.elevation, // TODO: Handle elevation range; pass top and bottom.
-      ...opts,
-    });
+      x: origin.x,
+      y: origin.y,
+      length: distance,
+      rotationRad: direction,
+
+      // Quicker to remove than to recalculate.
+      lengthGridded: null,
+      rotation: null,
+    })[0];
   }
 
-  /**
-   * From a line.
-   * @param {RectangleShapeData} shape
-   */
-  static fromLineShape(shape, opts = {}) {
-    opts.distance ??= shape.length;
-    opts.direction ??= Math.toRadians(shape.rotation);
-    opts.width ??= shape.width;
-    opts.gridded ??= shape.gridBased;
-    const baseShape = this.getLineShape(opts.distance, opts.direction, opts.width, opts.gridded)
-      .translate(shape.x, shape.y);
-    opts.shapeBuilder ??= (origin, dist, dir) => {
-      return this.getLineShape(dist, dir, opts.width, opts.gridded)
-        .translate(origin.x, origin.y);
-    };
-    return new this(baseShape, {
-      origin: tmpPt.set(shape.x, shape.y),
-      elevation: shape.parent.elevation.top - shape.parent.elevation, // TODO: Handle elevation range; pass top and bottom.
-      ...opts,
-    });
+  static fromShape(shapeData, opts = {}) {
+    // Add in grid units and radians.
+    shapeData = { ...shapeData };
+    shapeData.lengthGridded = pixelsToGridUnits(shapeData.length);
+    shapeData.widthGridded = pixelsToGridUnits(shapeData.width);
+    shapeData.rotationRad = Math.toRadians(shapeData.rotation);
+    return new this(shapeData, opts);
   }
 
-  /** @override */
-  _generateSubGeometries(sweep) { return this.#generateRayReflection(sweep); }
+  _findMirrorSegments(sweep) {
+    const ray = foundry.canvas.geometry.Ray.fromAngle(this.origin.x, this.origin.y, this.direction, this.distance);
 
-  #generateRayReflection(sweep) {
-    const dirRay = foundry.canvas.geometry.Ray.fromAngle(
-      this.origin.x,
-      this.origin.y,
-      this.direction,
-      this.distance
-    );
+    // The origin is behind the last mirror, so only count hits beyond that mirror.
+    const last = this.options.lastReflectedEdge;
+    const entry = last && foundry.utils.lineLineIntersection(ray.A, ray.B, last.a, last.b);
+    const minT = (entry?.t0 ?? 0) + (1 / this.distance);
 
-    let closestEdge = null;
+    let closest = null;
+    let closestT = 1;
     for ( const edge of sweep.edgesEncountered ) {
-      const ix = foundry.utils.lineSegmentIntersection(dirRay.A, dirRay.B, edge.a, edge.b);
-      if ( !ix ) continue;
-
-      const reflectionDistance = PIXI.Point.distanceBetween(this.origin, ix);
-      if ( reflectionDistance <= 1 || this.distance < reflectionDistance ) continue;
-      if ( closestEdge && reflectionDistance >= closestEdge._reflectionDistance ) continue;
-
-      const cloned = edge.clone();
-      cloned._reflectionPoint = PIXI.Point.fromObject(ix);
-      cloned._reflectionDistance = reflectionDistance;
-      closestEdge = cloned;
+      const ix = foundry.utils.lineSegmentIntersection(ray.A, ray.B, edge.a, edge.b);
+      if ( !ix || ix.t0 <= minT || ix.t0 >= closestT ) continue;
+      closest = edge;
+      closestT = ix.t0;
     }
-
-    if ( !closestEdge ) return [];
-
-    const reflection = this.constructor.reflectRayOffEdge(dirRay, closestEdge, closestEdge._reflectionPoint);
-    if ( !reflection ) return [];
-
-    const { reflectionRay, Rr } = reflection;
-    const reflectedOrigin = PIXI.Point.tmp;
-    closestEdge._reflectionPoint.add(Rr.normalize(reflectedOrigin), reflectedOrigin);
-
-    const remainingDistance = this.distance - closestEdge._reflectionDistance;
-    const nextShape = this.options.shapeBuilder(
-      reflectedOrigin,
-      remainingDistance,
-      reflectionRay.angle,
-      this.options.width
-    );
-
-    const opts = {
-      ...this.options,
-      level: this.options.level + 1,
-      lastReflectedEdge: closestEdge,
-      direction: reflectionRay.angle,
-      origin: Point3d.tmp.set(reflectedOrigin.x, reflectedOrigin.y, this.origin.z),
-      distance: remainingDistance
-    };
-
-    reflectedOrigin.release();
-    return [new this.constructor(nextShape, opts)];
+    return closest ? [{ a: PIXI.Point.fromObject(closest.a), b: PIXI.Point.fromObject(closest.b), id: closest.id }] : [];
   }
 }

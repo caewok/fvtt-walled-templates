@@ -158,6 +158,10 @@
     "walledtemplates.keybindings.decrementElevation.hint": "Decreases template elevation in grid steps. Either while template is placed or when hovering over template control.",
 
     "TYPES.RegionBehavior.walledtemplates.autotarget": "Autotarget Tokens",
-    "TYPES.RegionBehavior.walledtemplates.reflect": "Reflect off Walls"
+    "TYPES.RegionBehavior.walledtemplates.reflect": "Reflect Off Walls",
+    "TYPES.RegionBehavior.walledtemplates.spread": "Spread Around Walls",
 
+    "walledtemplates.RegionBehavior.autotarget.hint": "Automatically targets tokens within the region.",
+    "walledtemplates.RegionBehavior.reflect.hint": "Reflect region shapes off walls. Only affects lines and cones shapes within the region.",
+    "walledtemplates.RegionBehavior.spread.hint": "Allow region shapes to spread around walls. Only affects circles, ellipses, cones, and rectangle shapes within the region."
 }

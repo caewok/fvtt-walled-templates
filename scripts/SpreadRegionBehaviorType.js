@@ -5,7 +5,7 @@ foundry,
 "use strict";
 
 import { MODULE_ID } from "./const.js";
-import { SpreadCircleGeometry, SpreadEllipseGeometry, SpreadConeGeometry } from "./SpreadShapeGeometry.js";
+import { SpreadCircleGeometry, SpreadEllipseGeometry, SpreadConeGeometry, SpreadRectangleGeometry } from "./SpreadShapeGeometry.js";
 
 export const PATCHES = {};
 PATCHES.SPREAD = {};
@@ -34,35 +34,35 @@ export class SpreadRegionBehaviorType extends foundry.data.regionBehaviors.Regio
 function _createClipperPolyTree(wrapped) {
   if ( this.hole
     || !(this.parent instanceof foundry.documents.RegionDocument)
-    || !this.parent.behaviors.some(b => b.type === `${MODULE_ID}.reflect`) ) return wrapped();
+    || !this.parent.behaviors.some(b => b.type === `${MODULE_ID}.spread`) ) return wrapped();
 
   let polys;
   try {
     let handler;
     switch ( this.type ) {
       case "circle":
-        handler = SpreadCircleGeometry.fromRectangleShape(this, {
+        handler = SpreadCircleGeometry.fromShape(this, {
           wallRestriction: "move", // TODO: Allow selection of restriction type in behavior.
           maxRecursions: 10, // TODO: Make a module CONFIG? Option in the behavior?
         });
         break;
 
       case "ellipse":
-        handler = SpreadEllipseGeometry.fromLineShape(this, {
+        handler = SpreadEllipseGeometry.fromShape(this, {
           wallRestriction: "move", // TODO: Allow selection of restriction type in behavior.
           maxRecursions: 10, // TODO: Make a module CONFIG? Option in the behavior?
         });
         break;
 
       case "cone":
-        handler = SpreadConeGeometry.fromConeShape(this, {
+        handler = SpreadConeGeometry.fromShape(this, {
           wallRestriction: "move", // TODO: Allow selection of restriction type in behavior.
           maxRecursions: 10, // TODO: Make a module CONFIG? Option in the behavior?
         });
         break;
 
       case "rectangle":
-        handler = SpreadRectangleGeometry.fromRectangleShape(this, {
+        handler = SpreadRectangleGeometry.fromShape(this, {
           wallRestriction: "move", // TODO: Allow selection of restriction type in behavior.
           maxRecursions: 10, // TODO: Make a module CONFIG? Option in the behavior?
         });
