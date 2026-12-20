@@ -16,7 +16,7 @@ import { PATCHES as PATCHES_ClientSettings } from "./ModuleSettingsAbstract.js";
 import { PATCHES as PATCHES_Autotarget } from "./AutotargetRegionBehaviorType.js";
 import { PATCHES as PATCHES_Reflect } from "./ReflectRegionBehaviorType.js";
 import { PATCHES as PATCHES_Spread } from "./SpreadRegionBehaviorType.js";
-import { ClipperPaths } from "./geometry/ClipperPaths.js"; // Cannot use CONFIG b/c not yet loaded.
+import { unionPolyTrees } from "./WalledShapeGeometry.js";
 
 // Combine the cone methods, because only one can be registered.
 function combinedFn(wrapped) {
@@ -26,25 +26,23 @@ function combinedFn(wrapped) {
   const hasReflect = this.parent.behaviors.some(b => b.type === `${MODULE_ID}.reflect`);
   const hasSpread = this.parent.behaviors.some(b => b.type === `${MODULE_ID}.spread`);
   if ( hasSpread && hasReflect ) {
-    const spreadPoly = PATCHES_Spread.SPREAD.WRAPS._createClipperPolyTree.call(this, wrapped);
-    const reflectPoly = PATCHES_Reflect.REFLECT.WRAPS._createClipperPolyTree.call(this, wrapped);
-    const polys = ClipperPaths.unionPolygons([spreadPoly, reflectPoly]);
-
-    // TODO: Fix so it returns a PolyTree.
-    if ( polys.length > 1 ) console.warn("Reflect + Spread|More than one polygon generated.", { polys });
-    return [...polys[0].iteratePoints()];
+    const spread = PATCHES_Spread.SPREAD.WRAPS._createClipperPolyTree.call(this, wrapped);
+    const reflect = PATCHES_Reflect.REFLECT.WRAPS._createClipperPolyTree.call(this, wrapped);
+    const results = [spread, reflect].filter(obj => obj && obj.m_AllPolys?.length);
+    if ( !results.length ) return wrapped();
+    if ( results.length === 1 ) return results[0];
+    return unionPolyTrees(results);
 
   } else if ( hasSpread ) return PATCHES_Spread.SPREAD.WRAPS._createClipperPolyTree.call(this, wrapped);
   else if ( hasReflect ) return PATCHES_Reflect.REFLECT.WRAPS._createClipperPolyTree.call(this, wrapped);
   else return wrapped();
-};
+}
 
 const PATCHES_Cone = {
   CONE: {
     WRAPS: { _createClipperPolyTree: combinedFn },
   },
 };
-
 
 export const PATCHES = {
   "foundry.helpers.ClientSettings": PATCHES_ClientSettings,

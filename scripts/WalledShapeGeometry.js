@@ -220,40 +220,84 @@ export class WalledShapeGeometry {
 const MIN_HOLE_AREA = 4; // Units: px². Holes smaller than this are treated as seams between sweeps.
 
 /**
- * Union polygons into a Clipper polygon tree.
- * @param {PIXI.Polygon[]} polys
+ * Union Clipper paths into a polygon tree. Path orientation is used as given.
+ * @param {ClipperPoint[][]} paths
  * @param {number} [minHoleArea]
  * @returns {ClipperLib.PolyTree}
  */
-function unionToPolyTree(polys, minHoleArea = MIN_HOLE_AREA) {
+function unionPathsToPolyTree(paths, minHoleArea = MIN_HOLE_AREA) {
   const scalingFactor = CONST.CLIPPER_SCALING_FACTOR;
   const { Clipper, ClipType, PolyType, PolyFillType, PolyTree } = ClipperLib;
 
-  const union = paths => {
+  const union = ps => {
     const tree = new PolyTree();
     const clipper = new Clipper();
-    clipper.StrictlySimple = true; // As Foundry does; avoids holes that touch their outer contour.
-    clipper.AddPaths(paths, PolyType.ptSubject, true);
+    clipper.StrictlySimple = true;
+    clipper.AddPaths(ps, PolyType.ptSubject, true);
     clipper.Execute(ClipType.ctUnion, tree, PolyFillType.pftNonZero, PolyFillType.pftNonZero);
     return tree;
   };
 
-  // Positively oriented, so overlapping sweeps add under non-zero fill rather than cancel.
-  const paths = [];
-  for ( const poly of polys ) {
-    if ( poly.points.length < 6 || !poly.points.every(Number.isFinite) ) continue;
-    const path = poly.toClipperPoints({ scalingFactor });
-    if ( !Clipper.Orientation(path) ) path.reverse();
-    paths.push(path);
-  }
   const tree = union(paths);
   if ( !minHoleArea ) return tree;
 
-  // Drop sliver holes. Adjacent sweeps share a wall edge, and rounding to 0.01 px can leave a hairline gap.
+  // Drop sliver holes left where adjacent shapes meet.
   const minArea = minHoleArea * (scalingFactor ** 2);
   const contours = Clipper.PolyTreeToPaths(tree);
   const kept = contours.filter(c => Clipper.Area(c) >= 0 || Math.abs(Clipper.Area(c)) >= minArea);
   return kept.length === contours.length ? tree : union(kept);
+}
+
+/** Union raw sweep polygons. All are outer contours, so force positive orientation. */
+function unionToPolyTree(polys, minHoleArea = MIN_HOLE_AREA) {
+  const scalingFactor = CONST.CLIPPER_SCALING_FACTOR;
+  const paths = [];
+  for ( const poly of polys ) {
+    if ( poly.points.length < 6 || !poly.points.every(Number.isFinite) ) continue;
+    const path = poly.toClipperPoints({ scalingFactor });
+    if ( !ClipperLib.Clipper.Orientation(path) ) path.reverse();
+    paths.push(path);
+  }
+  return unionPathsToPolyTree(paths, minHoleArea);
+}
+
+/**
+ * Union the results of one or more `_createClipperPolyTree` calls, keeping holes and islands.
+ * @param {(ClipperLib.PolyTree|ClipperPoint[]|Point[]|number[]|null)[]} results
+ * @returns {ClipperLib.PolyTree}
+ */
+export function unionPolyTrees(results, minHoleArea = MIN_HOLE_AREA) {
+  const { Clipper, PolyTree } = ClipperLib;
+  const scale = CONST.CLIPPER_SCALING_FACTOR;
+  const paths = [];
+
+  for ( const result of results ) {
+    if ( !result ) continue;
+
+    // Trees: take every contour as is. Holes already have the opposite winding.
+    if ( result instanceof PolyTree ) {
+      paths.push(...Clipper.PolyTreeToPaths(result));
+      continue;
+    }
+
+    // Arrays are a single outer path, as in Foundry's own handling.
+    let path;
+    if ( typeof result[0] === "number" ) {
+      path = [];
+      for ( let i = 0; i < result.length; i += 2 ) {
+        path.push({ X: Math.round(result[i] * scale), Y: Math.round(result[i + 1] * scale) });
+      }
+    } else if ( "X" in (result[0] ?? {}) ) {
+      path = [...result];
+    } else {
+      path = result.map(p => ({ X: Math.round(p.x * scale), Y: Math.round(p.y * scale) }));
+    }
+    if ( path.length < 3 ) continue;
+    if ( !Clipper.Orientation(path) ) path.reverse();
+    paths.push(path);
+  }
+
+  return unionPathsToPolyTree(paths, minHoleArea);
 }
 
 

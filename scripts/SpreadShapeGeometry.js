@@ -13,9 +13,6 @@ import { cross2d } from "./util.js";
 
 export class AbstractSpreadShapeGeometry extends WalledShapeGeometry {
 
-  /** @type {boolean} */
-  static RECTANGULAR = false;
-
   /** @type {number} */
   static GRAZE_EPS = 0.5; // Units: px. Wall endpoints closer than this to the grazing line are treated as collinear.
 
@@ -26,11 +23,9 @@ export class AbstractSpreadShapeGeometry extends WalledShapeGeometry {
    * @param {object|RegionShapeData} shapeData
    * @param {object} opts
    * @param {number} [opts.cornerSpacer=10] Pixel offset away from wall corner to prevent sweep clipping
-   * @param {boolean} [opts.isRectangular=false] If true, splits corner spreads into 4 directional quadrants
    */
   constructor(shapeData = {}, opts = {}) {
     opts.cornerSpacer ??= 10;
-    opts.isRectangular ??= false;
     super(shapeData, opts);
   }
 
@@ -72,8 +67,6 @@ export class AbstractSpreadShapeGeometry extends WalledShapeGeometry {
     if ( remainingDistance.almostLessThan(0) ) return null;
 
     const newOrigin = Point3d.tmp.set(spreadPt.x, spreadPt.y, this.origin.z);
-    if ( this.constructor.RECTANGULAR ) return this.#buildRectangularSpreads(newOrigin, remainingDistance);
-
     return [new this.constructor(this.shapeData, {
       ...this.options,
       recursionLevel: this.recursionLevel + 1,
@@ -88,31 +81,7 @@ export class AbstractSpreadShapeGeometry extends WalledShapeGeometry {
   }
 
 
-  #buildRectangularSpreads(newOrigin, remainingDistance) {
-    const frameBounds = this.options.rootBoundary.getBounds();
-    using origin2d = newOrigin.to2d();
-    const spreads = [];
 
-    for ( let i = 0; i < 4; i += 1 ) {
-      const dir = Math.normalizeRadians(this.direction + (Math.PI * 0.5 * i));
-      const rawShape = this.shapeBuilder(origin2d, remainingDistance, dir);
-
-      // Bounds are only a cheap overlap test.
-      const ixBounds = rawShape.getBounds().intersection(frameBounds);
-      if ( ixBounds.width <= 0 || ixBounds.height <= 0 ) continue;
-
-      spreads.push(new this.constructor(this.shapeData, {
-        ...this.options,
-        recursionLevel: this.recursionLevel + 1,
-        origin: newOrigin.clone(),
-        direction: dir,
-        distance: remainingDistance,
-        baseShape: rawShape,
-        extraBoundaryShapes: this.#rootClip(), // Keep the spread inside the parent's shape.
-      }));
-    }
-    return spreads;
-  }
 }
 
 /* -------------------------------------------- */
@@ -155,9 +124,6 @@ function spreadOriginForCorner(cornerKey, edgeSet, origin, { cornerSpacer = 10, 
 
 export class SpreadConeGeometry extends AbstractSpreadShapeGeometry {
 
-  /** @type {boolean} */
-  static RECTANGULAR = false;
-
   /** @type {boolean} If true, spreads are clipped to the original shape. */
   static CLIP_TO_ROOT = false;
 
@@ -198,9 +164,6 @@ export class SpreadConeGeometry extends AbstractSpreadShapeGeometry {
 
 export class SpreadCircleGeometry extends AbstractSpreadShapeGeometry {
 
-  /** @type {boolean} */
-  static RECTANGULAR = false;
-
   /** @type {boolean} If true, spreads are clipped to the original shape. */
   static CLIP_TO_ROOT = true;
 
@@ -235,9 +198,6 @@ export class SpreadCircleGeometry extends AbstractSpreadShapeGeometry {
 }
 
 export class SpreadEllipseGeometry extends AbstractSpreadShapeGeometry {
-
-  /** @type {boolean} */
-  static RECTANGULAR = true;
 
   /** @type {boolean} If true, spreads are clipped to the original shape. */
   static CLIP_TO_ROOT = true;
@@ -291,9 +251,6 @@ export class SpreadEllipseGeometry extends AbstractSpreadShapeGeometry {
 }
 
 export class SpreadRectangleGeometry extends AbstractSpreadShapeGeometry {
-
-  /** @type {boolean} */
-  static RECTANGULAR = true;
 
   /** @type {boolean} If true, spreads are clipped to the original shape. */
   static CLIP_TO_ROOT = true;
