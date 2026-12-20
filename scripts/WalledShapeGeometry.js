@@ -121,12 +121,18 @@ export class WalledShapeGeometry {
    * @returns {ClockwiseSweepShape|LightWallSweep}
    */
   computeSweep() {
+    // For wide beams, the far corners are at hypot(length, width / 2).
+    // That is inside 2 * distance unless the beam is very wide.
+    // Also ensures flat cones are included.
+    const radius = this.shapeData.width
+      ? (Math.hypot(this.distance, this.shapeData.width / 2) * 1.1) : (this.distance * 2);
+
     const cfg = {
       type: this.options.wallRestriction,
       source: this,
       boundaryShapes: [...this.boundaryShapes],
       lightWall: this.options.lastReflectedEdge,
-      radius: this.distance * 2, // Ensure flat cones are included.
+      radius,
     };
 
     // Vertical bounds support
