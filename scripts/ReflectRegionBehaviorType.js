@@ -37,7 +37,6 @@ function _createClipperPolyTree(wrapped) {
     || !(this.parent instanceof foundry.documents.RegionDocument)
     || !this.parent.behaviors.some(b => b.type === `${MODULE_ID}.reflect`) ) return wrapped();
 
-  let polys;
   try {
     let handler;
     switch ( this.type ) {
@@ -57,7 +56,7 @@ function _createClipperPolyTree(wrapped) {
 
       default: return wrapped();
     }
-    return  handler.computeClipperPolyTree();
+    return handler.computeClipperPolyTree();
   } catch(err) {
     console.error(err);
     return wrapped();

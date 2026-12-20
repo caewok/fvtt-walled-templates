@@ -36,7 +36,6 @@ function _createClipperPolyTree(wrapped) {
     || !(this.parent instanceof foundry.documents.RegionDocument)
     || !this.parent.behaviors.some(b => b.type === `${MODULE_ID}.spread`) ) return wrapped();
 
-  let polys;
   try {
     let handler;
     switch ( this.type ) {

@@ -1,5 +1,7 @@
 /* globals
 canvas,
+ClipperLib,
+CONST,
 foundry,
 PIXI
 */

@@ -27,7 +27,7 @@ class AbstractReflectShapeGeometry extends WalledShapeGeometry {
   }
 
   _generateSubGeometries(sweep) {
-    const segments = this._findMirrorSegments(sweep)
+    const segments = this._findMirrorSegments(sweep);
     if ( !this.recursionLevel ) globalThis._dbgSegments = [segments.length, sweep.edgesEncountered.size];
     return segments.map(segment => {
       const { origin, direction } = this.constructor.mirror(this.origin, this.direction, segment.a, segment.b);
