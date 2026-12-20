@@ -55,6 +55,7 @@ export class WalledShapeGeometry {
    * @param {number} [opts.maxRecursions=0]           Maximum bounce/spread depth
    * @param {number} [opts.recursionLevel=0]                   Current recursion depth
    * @param {number|null} [opts.elevation=null]       Elevation for Wall Height / v14 vertical filtering
+   * @param {(PIXI.Polygon|PIXI.Ellipse|PIXI.Circle)[]} [opts.extraBoundaryShapes]
    */
   constructor(shapeData = {}, opts = {}) {
     this.origin.copyFrom(opts.origin ?? { x: shapeData.x ?? 0, y: shapeData.y ?? 0, z: 0 });
@@ -73,8 +74,10 @@ export class WalledShapeGeometry {
     // In most cases, probably better to create a new base shape that corresponds to the
     // smaller size for this recursive level.
     const baseShape = opts.baseShape ?? this.shapeBuilder(this.origin, this.distance, this.direction);
-    this.boundaryShapes.push(baseShape);
+    this.options.rootBoundary ??= baseShape;
+    this.boundaryShapes.push(baseShape, ...(opts.extraBoundaryShapes ?? []));
     delete this.options.baseShape;
+    delete this.options.extraBoundaryShapes;
   }
 
   /** @type {number} */

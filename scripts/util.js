@@ -135,3 +135,13 @@ export function constructTabNavigation(tabElements = []) {
   tabElements.forEach(elem => tabNav.appendChild(elem));
   return tabNav;
 }
+
+/**
+ * Cross x and y axes of two points.
+ * E.g., a.x * b.y - b.x * a.y or equally, a.x * b.y - a.y * b.x
+ * @param {PIXI.Point} a
+ * @param {PIXI.Point} b
+ * @returns {number}
+ */
+export function cross2d(a, b) { return (a.x * b.y) - (b.x * a.y); }
+
