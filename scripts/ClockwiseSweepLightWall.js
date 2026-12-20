@@ -13,6 +13,9 @@ import { MODULE_ID } from "./const.js";
  * As the origin point is extended backwards, the sweep is close to horizontal lines.
  */
 export class LightWallSweep extends ClockwiseSweepShape {
+
+  static SIDE_TOLERANCE = 1; // PX
+
   /**
    * Is the origin contained within the canvas bounds?
    * @type {boolean}
@@ -99,13 +102,20 @@ export class LightWallSweep extends ClockwiseSweepShape {
     if ( !super._testEdgeInclusion(edge, edgeTypes) ) return false;
 
     // Eliminate all edges on the same side as origin is to a|b
-    const { exclusionarySide, exclusionaryTriangle, lightWall } = this.config;
+    const { exclusionarySide, exclusionaryTriangle, lightWall, lightWallLength } = this.config;
+    if ( edge.id === lightWall.id ) return false;
+
+    // Edges on the origin's side of the mirror line, or on the line, are excluded.
+    // orient2dFast(a, b, pt) equals the length of a–b times the signed distance from pt to the line.
+    // Dividing by lightWallLength gives pixels. Any wall within 1 px of the line, or entirely
+    // on the origin side, is excluded. That covers the reflecting wall itself and collinear neighbors.
+    // A wall that starts on the mirror line and extends beyond it is still included.
     const triPts = exclusionaryTriangle.points;
     const a = { x: triPts[2], y: triPts[3] };
     const b = { x: triPts[4], y: triPts[5] };
-    if ( Math.sign(foundry.utils.orient2dFast(a, b, edge.a)) === exclusionarySide
-      && Math.sign(foundry.utils.orient2dFast(a, b, edge.b)) === exclusionarySide ) return false;
-    if ( edge.object && lightWall.id && edge.object.id === lightWall.id  ) return false;
+    const originSide = pt =>
+      ((foundry.utils.orient2dFast(a, b, pt) * exclusionarySide) > -this.constructor.SIDE_TOLERANCE);
+    if ( originSide(edge.a) && originSide(edge.b) ) return false;
     return !exclusionaryTriangle.lineSegmentIntersects(edge.a, edge.b, { inside: true });
   }
 
@@ -122,6 +132,7 @@ export class LightWallSweep extends ClockwiseSweepShape {
     if ( cfg.lightWall instanceof foundry.canvas.placeables.Wall ) cfg.lightWall = cfg.lightWall.edge;
 
     const { a, b } = cfg.lightWall;
+    cfg.lightWallLength = PIXI.Point.distanceBetween(a, b);
     cfg.exclusionaryTriangle = new PIXI.Polygon(origin, a, b);
     cfg.exclusionarySide = Math.sign(foundry.utils.orient2dFast(a, b, origin));
 
