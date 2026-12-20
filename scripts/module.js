@@ -28,6 +28,13 @@ import { initializePatching, PATCHER } from "./patching.js";
 
 // Regions
 import { AutotargetRegionBehaviorType } from "./AutotargetRegionBehaviorType.js";
+import { ReflectRegionBehaviorType } from "./ReflectRegionBehaviorType.js";
+import { SpreadRegionBehaviorType } from "./SpreadRegionBehaviorType.js";
+
+// Reflection and spreading geometry.
+import { WalledShapeGeometry } from "./WalledShapeGeometry.js";
+import { SpreadCircleGeometry, SpreadEllipseGeometry, SpreadConeGeometry, SpreadRectangleGeometry } from "./SpreadShapeGeometry.js";
+import { ReflectConeGeometry, ReflectLineGeometry } from "./ReflectShapeGeometry.js";
 
 // API
 import { ClockwiseSweepShape } from "./ClockwiseSweepShape.js";
@@ -96,6 +103,10 @@ function initializeAPI() {
     WalledTemplateRotatedSquare,
     WalledTemplateRoundedRectangle,
 
+    WalledShapeGeometry,
+    ReflectConeGeometry, ReflectLineGeometry,
+    SpreadCircleGeometry, SpreadEllipseGeometry, SpreadConeGeometry, SpreadRectangleGeometry,
+
     PATCHER,
 
     Settings
@@ -105,9 +116,17 @@ function initializeAPI() {
 function initializeRegionBehaviors() {
   Object.assign(CONFIG.RegionBehavior.dataModels, {
     [`${MODULE_ID}.autotarget`]: AutotargetRegionBehaviorType,
+    [`${MODULE_ID}.reflect`]: ReflectRegionBehaviorType,
+    [`${MODULE_ID}.spread`]: SpreadRegionBehaviorType,
   });
 
   CONFIG.RegionBehavior.typeIcons[`${MODULE_ID}.autotarget`] = FA_ICONS.BULLSEYE;
+  CONFIG.RegionBehavior.typeIcons[`${MODULE_ID}.reflect`] = FA_ICONS.BULLSEYE;
+  CONFIG.RegionBehavior.typeIcons[`${MODULE_ID}.spread`] = FA_ICONS.BULLSEYE;
+
+  CONFIG.RegionBehavior.typeHints[`${MODULE_ID}.autotarget`] = `${MODULE_ID}.RegionBehavior.autotarget.hint`;
+  CONFIG.RegionBehavior.typeHints[`${MODULE_ID}.reflect`] = `${MODULE_ID}.RegionBehavior.reflect.hint`;
+  CONFIG.RegionBehavior.typeHints[`${MODULE_ID}.spread`] = `${MODULE_ID}.RegionBehavior.spread.hint`;
 }
 
 function initializeConfig() {
