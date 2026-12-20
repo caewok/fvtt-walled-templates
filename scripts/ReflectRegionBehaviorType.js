@@ -57,14 +57,11 @@ function _createClipperPolyTree(wrapped) {
 
       default: return wrapped();
     }
-    polys = handler.computePolygons();
+    return  handler.computeClipperPolyTree();
   } catch(err) {
     console.error(err);
     return wrapped();
   }
-
-  if ( polys.length > 1 ) console.warn("ReflectRegionBehaviorType|More than one polygon generated.", { polys });
-  return [...polys[0].iteratePoints()];
 }
 
 PATCHES.REFLECT.WRAPS = {

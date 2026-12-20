@@ -160,6 +160,21 @@ export class WalledShapeGeometry {
   }
 
   /**
+   * Compute the final shape as a Clipper polygon tree: outer contours, holes and nested islands.
+   * @param {boolean} [recurse=true]
+   * @returns {ClipperLib.PolyTree}
+   */
+  computeClipperPolyTree(recurse = true) {
+    const sweep = this.computeSweep();
+    const polys = [sweep];
+    if ( recurse && this.doRecursion ) polys.push(...this._recurse(sweep, new Map()).polys);
+    const tree = unionToPolyTree(polys);
+
+    // Fall back to the unreflected shape if the union came back empty.
+    return tree.ChildCount() ? tree : unionToPolyTree([sweep], 0);
+  }
+
+  /**
    * Recursively generate and sweep child shapes.
    * @param {ClockwiseSweepPolygon} sweep
    * @param {Map} recursionTracker
@@ -196,3 +211,44 @@ export class WalledShapeGeometry {
     return [];
   }
 }
+
+const MIN_HOLE_AREA = 4; // Units: px². Holes smaller than this are treated as seams between sweeps.
+
+/**
+ * Union polygons into a Clipper polygon tree.
+ * @param {PIXI.Polygon[]} polys
+ * @param {number} [minHoleArea]
+ * @returns {ClipperLib.PolyTree}
+ */
+function unionToPolyTree(polys, minHoleArea = MIN_HOLE_AREA) {
+  const scalingFactor = CONST.CLIPPER_SCALING_FACTOR;
+  const { Clipper, ClipType, PolyType, PolyFillType, PolyTree } = ClipperLib;
+
+  const union = paths => {
+    const tree = new PolyTree();
+    const clipper = new Clipper();
+    clipper.StrictlySimple = true; // As Foundry does; avoids holes that touch their outer contour.
+    clipper.AddPaths(paths, PolyType.ptSubject, true);
+    clipper.Execute(ClipType.ctUnion, tree, PolyFillType.pftNonZero, PolyFillType.pftNonZero);
+    return tree;
+  };
+
+  // Positively oriented, so overlapping sweeps add under non-zero fill rather than cancel.
+  const paths = [];
+  for ( const poly of polys ) {
+    if ( poly.points.length < 6 || !poly.points.every(Number.isFinite) ) continue;
+    const path = poly.toClipperPoints({ scalingFactor });
+    if ( !Clipper.Orientation(path) ) path.reverse();
+    paths.push(path);
+  }
+  const tree = union(paths);
+  if ( !minHoleArea ) return tree;
+
+  // Drop sliver holes. Adjacent sweeps share a wall edge, and rounding to 0.01 px can leave a hairline gap.
+  const minArea = minHoleArea * (scalingFactor ** 2);
+  const contours = Clipper.PolyTreeToPaths(tree);
+  const kept = contours.filter(c => Clipper.Area(c) >= 0 || Math.abs(Clipper.Area(c)) >= minArea);
+  return kept.length === contours.length ? tree : union(kept);
+}
+
+
