@@ -9,21 +9,23 @@ import { Point3d } from "./geometry/3d/Point3d.js";
 import { WalledShapeGeometry } from "./WalledShapeGeometry.js";
 import { gridUnitsToPixels, pixelsToGridUnits } from "./geometry/util.js";
 import { ShapeBuilder } from "./geometry/ShapeBuilder.js";
+import { cross2d } from "./util.js";
 
 export class AbstractSpreadShapeGeometry extends WalledShapeGeometry {
 
-  /** @type {boolean} */
-  static RECTANGULAR = false;
+  /** @type {number} */
+  static GRAZE_EPS = 0.5; // Units: px. Wall endpoints closer than this to the grazing line are treated as collinear.
+
+  /** @type {boolean} If true, spreads are clipped to the original shape. */
+  static CLIP_TO_ROOT = false;
 
   /**
    * @param {object|RegionShapeData} shapeData
    * @param {object} opts
    * @param {number} [opts.cornerSpacer=10] Pixel offset away from wall corner to prevent sweep clipping
-   * @param {boolean} [opts.isRectangular=false] If true, splits corner spreads into 4 directional quadrants
    */
   constructor(shapeData = {}, opts = {}) {
     opts.cornerSpacer ??= 10;
-    opts.isRectangular ??= false;
     super(shapeData, opts);
   }
 
@@ -41,150 +43,89 @@ export class AbstractSpreadShapeGeometry extends WalledShapeGeometry {
     using corner = PIXI.Point.invertKey(cornerKey);
     const origin2d = this.origin.to2d();
 
-    // If rectangular, ensure corner is inside current bounds
-    if ( this.constructor.RECTANGULAR && !this.boundaryShapes[0].getBounds().contains(corner.x, corner.y) ) {
-      corner.release();
-      return null;
-    }
+    // The corner must be inside the real shape, not just its bounding box.
+    if ( !this.boundaryShapes[0].contains(corner.x, corner.y) ) return null;
 
     const dist = PIXI.Point.distanceBetween(origin2d, corner);
-    if ( this.distance <= dist ) {
-      corner.release();
-      return null;
-    }
+    if ( this.distance <= dist ) return null;
 
     // Avoid duplicate spreads at the same corner if a closer path already reached it
     const prevCornerDist = cornerTracker.get(cornerKey);
-    if ( prevCornerDist && prevCornerDist <= dist ) {
-      corner.release();
-      return null;
-    }
+    if ( prevCornerDist && prevCornerDist <= dist ) return null;
     cornerTracker.set(cornerKey, dist);
 
-    using extendedCorner = extendCornerFromWalls(
+    using spreadPt = spreadOriginForCorner(
       cornerKey,
       edgesEncountered,
       origin2d,
-      this.options.cornerSpacer
+      { cornerSpacer: this.options.cornerSpacer, grazeEPS: this.constructor.GRAZE_EPS },
     );
-    const remainingDistance = this.distance - dist;
-    const newOrigin = Point3d.tmp.set(extendedCorner.x, extendedCorner.y, this.origin.z);
+    if ( !spreadPt ) return null; // Head-on corner.
 
-    if ( this.constructor.RECTANGULAR ) {
-      return this.#buildRectangularSpreads(newOrigin, remainingDistance);
-    }
+    // Path length runs through the new origin, so measure to it.
+    const remainingDistance = this.distance - PIXI.Point.distanceBetween(origin2d, spreadPt);
+    if ( remainingDistance.almostLessThan(0) ) return null;
 
-    const opts = {
+    const newOrigin = Point3d.tmp.set(spreadPt.x, spreadPt.y, this.origin.z);
+    return [new this.constructor(this.shapeData, {
       ...this.options,
       recursionLevel: this.recursionLevel + 1,
       origin: newOrigin,
-      distance: remainingDistance
-    };
-
-    return [new this.constructor(this.shapeData, opts)];
+      distance: remainingDistance,
+      extraBoundaryShapes: this.#rootClip(),
+    })];
   }
 
-  #buildRectangularSpreads(newOrigin, remainingDistance) {
-    const enclosingFrame = this.boundaryShapes[0].getBounds();
-    const origin2d = newOrigin.to2d();
-    const spreads = [];
-
-    for ( let i = 0; i < 4; i += 1 ) {
-      const dir = Math.normalizeRadians(this.direction + (Math.PI * 0.5 * i));
-      const rawShape = this.shapeBuilder(origin2d, remainingDistance, dir);
-      const ixBounds = rawShape.getBounds().intersection(enclosingFrame);
-      if ( ixBounds.width <= 0 || ixBounds.height <= 0 ) continue;
-
-      const opts = {
-        ...this.options,
-        recursionLevel: this.recursionLevel + 1,
-        origin: newOrigin.clone(),
-        direction: dir,
-        distance: remainingDistance,
-        baseShape: ixBounds,
-      };
-      spreads.push(new this.constructor(this.shapeData, opts));
-    }
-    return spreads;
+  #rootClip() {
+    return this.constructor.CLIP_TO_ROOT ? [this.options.rootBoundary] : [];
   }
+
+
+
 }
 
 /* -------------------------------------------- */
 /* Wall Corner Offset Helpers                   */
 /* -------------------------------------------- */
 
-function extendCornerFromWalls(cornerKey, edgeSet, origin, cornerSpacer = 10) {
-  if ( !edgeSet.size ) return PIXI.Point.invertKey(cornerKey);
+/**
+ * Where to start the child shape for a spread around a corner.
+ * Continues the origin→corner ray by `cornerSpacer`, so the child sees everything in the shadow.
+ * @returns {PIXI.Point|null} Null if the corner is hit head-on (walls on both sides of the ray).
+ */
+function spreadOriginForCorner(cornerKey, edgeSet, origin, { cornerSpacer = 10, grazeEPS = 0.5 }) {
+  using corner = PIXI.Point.invertKey(cornerKey);
+  using delta = corner.subtract(origin);
+  delta.normalize(delta);
+  if ( Number.isNaN(delta.x) || Number.isNaN(delta.y) ) return null;
 
-  const edges = [...edgeSet].filter(edge => edge.a.key === cornerKey || edge.b.key === cornerKey);
-  if ( !edges.length ) return PIXI.Point.invertKey(cornerKey);
+  // On which side of the grazing ray does each wall at this corner lie?
+  // "Cross" is the perpendicular distance in px, because u is a unit vector.
+  let side1 = false;
+  let side2 = false;
+  using cornerDelta = PIXI.Point.tmp;
+  for ( const edge of edgeSet ) {
+    let other;
+    if ( edge.a.key === cornerKey ) other = edge.b;
+    else if ( edge.b.key === cornerKey ) other = edge.a;
+    else continue;
 
-  if ( edges.length === 1 ) {
-    const edge = edges[0];
-    let [cornerPt, otherPt] = edge.a.key === cornerKey ? [edge.a, edge.b] : [edge.b, edge.a];
-    cornerPt = PIXI.Point.tmp.set(cornerPt.x, cornerPt.y);
-    otherPt = PIXI.Point.tmp.set(otherPt.x, otherPt.y);
-    const dist = PIXI.Point.distanceBetween(cornerPt, otherPt);
-    const out = otherPt.towardsPoint(cornerPt, dist + cornerSpacer);
-    PIXI.Point.release(cornerPt, otherPt);
-    return out;
+    other.subtract(corner, cornerDelta);
+    const cross = cross2d(delta, cornerDelta);
+    if ( cross > grazeEPS ) side1 = true;
+    else if (cross < -grazeEPS ) side2 = true;
   }
+  if ( !(side1 ^ side2) ) return null;
 
-  const orient = foundry.utils.orient2dFast;
-  const segments = edges.map(edge => {
-    const [cornerPt, otherPt] = edge.a.key === cornerKey ? [edge.a, edge.b] : [edge.b, edge.a];
-    return {
-      A: PIXI.Point.tmp.copyFrom(cornerPt),
-      B: PIXI.Point.tmp.copyFrom(otherPt),
-      orient: orient(cornerPt, otherPt, origin)
-    };
-  });
-  segments.sort((a, b) => a.orient - b.orient);
-
-  const ccw = segments[0];
-  const cw = segments[segments.length - 1];
-  const dir = averageSegments(ccw.A, ccw.B, cw.B);
-
-  const outPoint = PIXI.Point.tmp;
-  ccw.A.add(dir.multiplyScalar(cornerSpacer, outPoint).normalize(outPoint), outPoint);
-
-  const oPcw = orient(cw.A, cw.B, outPoint);
-  const oTcw = orient(cw.A, cw.B, origin);
-  if ( Math.sign(oPcw) !== Math.sign(oTcw) ) {
-    ccw.A.add(dir.multiplyScalar(-cornerSpacer, outPoint), outPoint);
-  } else {
-    const oPccw = orient(ccw.A, ccw.B, outPoint);
-    const oTccw = orient(ccw.A, ccw.B, origin);
-    if ( Math.sign(oPccw) !== Math.sign(oTccw) ) {
-      ccw.A.add(dir.multiplyScalar(-cornerSpacer, outPoint), outPoint);
-    }
-  }
-
-  segments.forEach(s => { s.A.release(); s.B.release(); });
-  dir.release();
-  return outPoint;
+  const out = PIXI.Point.tmp;
+  return delta.multiplyScalar(cornerSpacer, out).add(corner, out);
 }
 
-function averageSegments(a, b, c, outPoint) {
-  outPoint ??= new PIXI.Point();
-  const orient = foundry.utils.orient2dFast(a, b, c);
-  if ( !orient ) {
-    const norm = b.subtract(a, PIXI.Point.tmp).normalize(PIXI.Point.tmp);
-    outPoint.set(-norm.y, norm.x);
-    norm.release();
-  } else {
-    const normB = b.subtract(a, PIXI.Point.tmp).normalize(PIXI.Point.tmp);
-    const normC = c.subtract(a, PIXI.Point.tmp).normalize(PIXI.Point.tmp);
-    normB.add(normC, outPoint).multiplyScalar(0.5, outPoint);
-    PIXI.Point.release(normB, normC);
-  }
-  return outPoint;
-}
 
 export class SpreadConeGeometry extends AbstractSpreadShapeGeometry {
 
-  /** @type {boolean} */
-  static RECTANGULAR = false;
+  /** @type {boolean} If true, spreads are clipped to the original shape. */
+  static CLIP_TO_ROOT = false;
 
   /**
    * @param {object|ConeShapeData} shapeData
@@ -223,8 +164,8 @@ export class SpreadConeGeometry extends AbstractSpreadShapeGeometry {
 
 export class SpreadCircleGeometry extends AbstractSpreadShapeGeometry {
 
-  /** @type {boolean} */
-  static RECTANGULAR = false;
+  /** @type {boolean} If true, spreads are clipped to the original shape. */
+  static CLIP_TO_ROOT = true;
 
   /**
    * @param {object|CircleShapeData} shapeData
@@ -258,8 +199,8 @@ export class SpreadCircleGeometry extends AbstractSpreadShapeGeometry {
 
 export class SpreadEllipseGeometry extends AbstractSpreadShapeGeometry {
 
-  /** @type {boolean} */
-  static RECTANGULAR = true;
+  /** @type {boolean} If true, spreads are clipped to the original shape. */
+  static CLIP_TO_ROOT = true;
 
   /**
    * @param {object|EllipseShapeData} shapeData
@@ -311,8 +252,8 @@ export class SpreadEllipseGeometry extends AbstractSpreadShapeGeometry {
 
 export class SpreadRectangleGeometry extends AbstractSpreadShapeGeometry {
 
-  /** @type {boolean} */
-  static RECTANGULAR = true;
+  /** @type {boolean} If true, spreads are clipped to the original shape. */
+  static CLIP_TO_ROOT = true;
 
   /**
    * @param {object|RectangleShapeData} shapeData

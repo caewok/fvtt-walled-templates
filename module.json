@@ -46,7 +46,7 @@
     "RegionBehavior": {
       "autotarget": {},
       "reflect": {},
-      "spread": {},
+      "spread": {}
     }
   },
 

@@ -9,6 +9,7 @@ import { LightWallSweep } from "./ClockwiseSweepLightWall.js";
 import { WalledShapeGeometry } from "./WalledShapeGeometry.js";
 import { gridUnitsToPixels, pixelsToGridUnits } from "./geometry/util.js";
 import { ShapeBuilder } from "./geometry/ShapeBuilder.js";
+import { cross2d } from "./util.js";
 
 const EDGE_TOLERANCE = 2;       // PX a sweep vertex may sit off the wall line
 const MIN_SEGMENT_LENGTH = 2;   // PX; ignore slivers
@@ -213,11 +214,4 @@ export class ReflectLineGeometry extends AbstractReflectShapeGeometry {
   }
 }
 
-/**
- * Cross x and y axes of two points.
- * E.g., a.x * b.y - b.x * a.y or equally, a.x * b.y - a.y * b.x
- * @param {PIXI.Point} a
- * @param {PIXI.Point} b
- * @returns {number}
- */
-function cross2d(a, b) { return (a.x * b.y) - (b.x * a.y); }
+
