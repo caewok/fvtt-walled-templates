@@ -39,15 +39,6 @@ import { ReflectConeGeometry, ReflectLineGeometry } from "./ReflectShapeGeometry
 // API
 import { ClockwiseSweepShape } from "./ClockwiseSweepShape.js";
 import { LightWallSweep } from "./ClockwiseSweepLightWall.js";
-import { WalledTemplateShape } from "./template_shapes/WalledTemplateShape.js";
-import { WalledTemplateCircle } from "./template_shapes/WalledTemplateCircle.js";
-import { WalledTemplateRectangle } from "./template_shapes/WalledTemplateRectangle.js";
-import { WalledTemplateCone } from "./template_shapes/WalledTemplateCone.js";
-import { WalledTemplateRay } from "./template_shapes/WalledTemplateRay.js";
-import { WalledTemplateRoundedCone } from "./template_shapes/WalledTemplateRoundedCone.js";
-import { WalledTemplateSquare } from "./template_shapes/WalledTemplateSquare.js";
-import { WalledTemplateRotatedSquare } from "./template_shapes/WalledTemplateRotatedSquare.js";
-import { WalledTemplateRoundedRectangle } from "./template_shapes/WalledTemplateRoundedRectangle.js";
 
 // Self-executing scripts for hooks
 import "./changelog.js";
@@ -93,15 +84,6 @@ function initializeAPI() {
   game.modules.get(MODULE_ID).api = {
     ClockwiseSweepShape,
     LightWallSweep,
-    WalledTemplateShape,
-    WalledTemplateCircle,
-    WalledTemplateRectangle,
-    WalledTemplateCone,
-    WalledTemplateRay,
-    WalledTemplateRoundedCone,
-    WalledTemplateSquare,
-    WalledTemplateRotatedSquare,
-    WalledTemplateRoundedRectangle,
 
     WalledShapeGeometry,
     ReflectConeGeometry, ReflectLineGeometry,
