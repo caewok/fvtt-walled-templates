@@ -172,5 +172,12 @@
     "walledtemplates.wallRestriction.choices.light": "Light-blocking walls",
     "walledtemplates.wallRestriction.choices.move": "Movement-blocking walls",
     "walledtemplates.wallRestriction.choices.sight": "Sight-blocking walls",
-    "walledtemplates.wallRestriction.choices.sound": "Sound-blocking walls"
+    "walledtemplates.wallRestriction.choices.sound": "Sound-blocking walls",
+
+    "walledtemplates.shapeBehavior.label": "Spread/Reflect",
+    "walledtemplates.shapeBehavior.hint": "Reflection affects lines or cones. Spread affects circles, ellipses, rectangles, or cones.",
+    "walledtemplates.shapeBehavior.choices.none": "None",
+    "walledtemplates.shapeBehavior.choices.reflect": "Reflect",
+    "walledtemplates.shapeBehavior.choices.spread": "Spread",
+    "walledtemplates.shapeBehavior.choices.both": "Both"
 }
