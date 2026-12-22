@@ -16,8 +16,9 @@ import { PATCHES as PATCHES_Autotarget } from "./AutotargetRegionBehaviorType.js
 import { PATCHES as PATCHES_Reflect } from "./ReflectRegionBehaviorType.js";
 import { PATCHES as PATCHES_Spread } from "./SpreadRegionBehaviorType.js";
 import { unionPolyTrees } from "./WalledShapeGeometry.js";
+import { PATCHES as PATCHES_RegionDocument } from "./RegionDocument.js";
 
-// dnd5e
+// Dnd5e
 import { SYSTEM_PATCHES as SYSTEM_PATCHES_dnd5e } from "./dnd5e.js";
 
 // Combine the cone methods, because only one can be registered.
@@ -48,6 +49,7 @@ const PATCHES_Cone = {
 
 export const PATCHES = {
   "foundry.helpers.ClientSettings": PATCHES_ClientSettings,
+  "foundry.documents.RegionDocument": PATCHES_RegionDocument,
 
   // Reflect shapes.
   "foundry.data.LineShapeData": PATCHES_Reflect,
