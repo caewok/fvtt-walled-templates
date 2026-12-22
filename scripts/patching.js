@@ -7,7 +7,6 @@ game,
 
 import { MODULE_ID } from "./const.js";
 import { Patcher } from "./Patcher.js";
-import { PATCHES as PATCHES_ItemSheet5e } from "./ItemSheet5e.js";
 
 // Settings
 import { PATCHES as PATCHES_ClientSettings } from "./ModuleSettingsAbstract.js";
@@ -17,6 +16,9 @@ import { PATCHES as PATCHES_Autotarget } from "./AutotargetRegionBehaviorType.js
 import { PATCHES as PATCHES_Reflect } from "./ReflectRegionBehaviorType.js";
 import { PATCHES as PATCHES_Spread } from "./SpreadRegionBehaviorType.js";
 import { unionPolyTrees } from "./WalledShapeGeometry.js";
+
+// dnd5e
+import { SYSTEM_PATCHES as SYSTEM_PATCHES_dnd5e } from "./dnd5e.js";
 
 // Combine the cone methods, because only one can be registered.
 function combinedFn(wrapped) {
@@ -63,11 +65,7 @@ export const PATCHES = {
 };
 
 
-const SYSTEM_PATCHES = {
-  dnd5e: {
-    "dnd5e.applications.item.ItemSheet5e": PATCHES_ItemSheet5e,
-  },
-};
+const SYSTEM_PATCHES = SYSTEM_PATCHES_dnd5e;
 
 
 export const PATCHER = new Patcher();

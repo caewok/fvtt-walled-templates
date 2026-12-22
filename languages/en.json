@@ -163,5 +163,14 @@
 
     "walledtemplates.RegionBehavior.autotarget.hint": "Automatically targets tokens within the region.",
     "walledtemplates.RegionBehavior.reflect.hint": "Reflect region shapes off walls. Only affects lines and cones shapes within the region.",
-    "walledtemplates.RegionBehavior.spread.hint": "Allow region shapes to spread around walls. Only affects circles, ellipses, cones, and rectangle shapes within the region."
+    "walledtemplates.RegionBehavior.spread.hint": "Allow region shapes to spread around walls. Only affects circles, ellipses, cones, and rectangle shapes within the region.",
+
+    "walledtemplates.wallRestriction.label": "Walls Block Area",
+    "walledtemplates.wallRestriction.hint": "Choose which walls restrict the shape of the region created for this area.",
+    "walledtemplates.wallRestriction.choices.none": "No",
+    "walledtemplates.wallRestriction.choices.darkness": "Darkness-blocking walls",
+    "walledtemplates.wallRestriction.choices.light": "Light-blocking walls",
+    "walledtemplates.wallRestriction.choices.move": "Movement-blocking walls",
+    "walledtemplates.wallRestriction.choices.sight": "Sight-blocking walls",
+    "walledtemplates.wallRestriction.choices.sound": "Sound-blocking walls"
 }
