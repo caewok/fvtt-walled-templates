@@ -40,16 +40,14 @@ function isShapeBehavior(behavior) {
  * This function is called only once. It is not called if the shape is empty.
  *
  * @param {function} wrapped
- * @param {BaseShapeData[]} shapes
- * @param {object[]|null} shapeConstraints
  * @returns {ClipperLib.PolyTree|ClipperPoint[]|Point[]|number[]}
  * @protected
  * @abstract
  */
-function _createClipperPolyTree(wrapped, ...args) {
+function _createClipperPolyTree(wrapped) {
   if ( this.hole
     || !(this.parent instanceof foundry.documents.RegionDocument)
-    || !this.parent.behaviors.some(b => isShapeBehavior(b)) ) return wrapped(...args);
+    || !this.parent.behaviors.some(b => isShapeBehavior(b)) ) return wrapped();
 
   try {
     let handler;
@@ -68,12 +66,12 @@ function _createClipperPolyTree(wrapped, ...args) {
         });
         break;
 
-      default: return wrapped(...args);
+      default: return wrapped();
     }
     return handler.computeClipperPolyTree();
   } catch(err) {
     console.error(err);
-    return wrapped(...args);
+    return wrapped();
   }
 }
 
