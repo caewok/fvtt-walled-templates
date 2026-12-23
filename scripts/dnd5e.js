@@ -38,14 +38,31 @@ const SHAPE_BEHAVIOR_FIELD = "shapeBehavior";
 const ATTACH_CHOICES = ["", "caster", "target"];
 const ATTACH_FIELD = "attachTo";
 
+/** Toggle: add the autotarget behavior to the template. */
+const AUTOTARGET_FIELD = "autotarget";
+
 /**
- * Selects added to the Area fieldset.
+ * dnd5e "affects" target types (activity.target.affects.type) mapped to the autotarget behavior's target type.
+ * Types not listed (self, object, space, willing) get no autotarget behavior.
+ * Verify the keys with Object.keys(dnd5e.config.individualTargetTypes).
+ */
+const AUTOTARGET_TYPES = {
+  ally: "ally",
+  enemy: "enemy",
+  creature: "all",
+  creatureOrObject: "all",
+  any: "all",
+};
+
+/**
+ * Inputs added to the Area fieldset. `kind` is "select" (default) or "checkbox".
  * `i18n` is the lang key prefix; `fallback` is the value displayed when no flag is stored.
  */
 const AREA_FIELDS = [
   { field: WALLS_BLOCK_FIELD, choices: WALLS_BLOCK_CHOICES, i18n: "wallRestriction", fallback: "move" }, // Default for dnd5e.
   { field: SHAPE_BEHAVIOR_FIELD, choices: SHAPE_BEHAVIOR_CHOICES, i18n: "shapeBehavior", fallback: "" },
   { field: ATTACH_FIELD, choices: ATTACH_CHOICES, i18n: "attachTo", fallback: "" },
+  { field: AUTOTARGET_FIELD, kind: "checkbox", i18n: "autotarget", fallback: false },
 ];
 
 // ----- NOTE: Setup ----- //
@@ -94,6 +111,23 @@ function behaviorData(mode) {
     out.push({ type: `${MODULE_ID}.spread`, name: game.i18n.localize(`${MODULE_ID}.shapeBehavior.choices.spread`) });
   }
   return out;
+}
+
+/**
+ * Autotarget behavior creation data for the activity, if requested and applicable to its "affects" target type.
+ * @param {Activity} activity
+ * @param {boolean} attachedToCaster    If the template is attached to the caster, the caster is ignored.
+ * @returns {object|null}
+ */
+function autotargetData(activity, attachedToCaster) {
+  if ( !getActivitySetting(activity, AUTOTARGET_FIELD) ) return null;
+  const targetType = AUTOTARGET_TYPES[activity.target?.affects?.type];
+  if ( !targetType ) return null;
+  return {
+    type: `${MODULE_ID}.autotarget`,
+    name: game.i18n.localize(`${MODULE_ID}.autotarget.label`),
+    system: { targetType, ignoreAttached: attachedToCaster },
+  };
 }
 
 /**
@@ -172,7 +206,12 @@ function preCreateMeasuredTemplate(activity, config) {
  */
 function createMeasuredTemplate(activity, regionData) {
   const restriction = getActivitySetting(activity, WALLS_BLOCK_FIELD);
-  const behaviors = behaviorData(getActivitySetting(activity, SHAPE_BEHAVIOR_FIELD));
+  const autotarget = autotargetData(activity, getActivitySetting(activity, ATTACH_FIELD) === "caster");
+
+  // Only GMs can create regions that have behaviors, so players cannot include them in the creation data.
+  // Instead, flag them and have the active GM add them after creation (see createRegion).
+  const behaviors = [...behaviorData(getActivitySetting(activity, SHAPE_BEHAVIOR_FIELD)), autotarget]
+    .filter(b => b);
 
   // Attach after placement: dnd5e reads attachment.token from the preview and assumes only emanations have one.
   // Stationary templates stay where placed.
@@ -182,7 +221,12 @@ function createMeasuredTemplate(activity, regionData) {
 
   for ( const d of regionData ) {
     if ( restriction !== undefined ) foundry.utils.mergeObject(d, { restriction: restrictionData(restriction) });
-    if ( behaviors.length ) d.behaviors = [...(d.behaviors ?? []), ...behaviors.map(b => ({ ...b }))];
+    d.flags ??= {};
+    d.flags[MODULE_ID] = {
+      ...d.flags[MODULE_ID],
+      caster: game.user.id, // The user whose targets autotarget sets.
+      ...(behaviors.length ? { templateBehaviors: foundry.utils.deepClone(behaviors) } : {}),
+    };
     if ( attach ) {
       // A Region attached to a Token must be only in the Token's level and have the same hidden state.
       d.attachment = { ...d.attachment, token: token.id };
@@ -218,6 +262,19 @@ function placeRegions(wrapped, dataArray, options = {}, ...args) {
   return wrapped(dataArray, options, ...args);
 }
 
+/**
+ * Hook createRegion. Add the behaviors flagged on a newly created template.
+ * Runs on the active GM's client only, because only GMs can create region behaviors.
+ * @param {RegionDocument} region
+ */
+async function createRegion(region, _options, _userId) {
+  if ( !game.user.isActiveGM ) return;
+  const behaviors = region.getFlag(MODULE_ID, "templateBehaviors");
+  if ( !behaviors?.length ) return;
+  await region.createEmbeddedDocuments("RegionBehavior", behaviors);
+  await region.unsetFlag(MODULE_ID, "templateBehaviors"); // So that a duplicated region does not add them twice.
+}
+
 PATCHES["foundry.canvas.layers.RegionLayer"] = { dnd5e: { WRAPS: { placeRegions } } };
 
 PATCHES.Region = {
@@ -225,6 +282,7 @@ PATCHES.Region = {
     {
       "dnd5e.preCreateMeasuredTemplate": preCreateMeasuredTemplate,
       "dnd5e.createMeasuredTemplate": createMeasuredTemplate,
+      createRegion,
     }
   }
 };
@@ -244,19 +302,23 @@ function renderApplicationV2(app, element) {
   if ( !fieldset ) return;
 
   const doc = activity ?? item;
-  const { createSelectInput, createFormGroup } = foundry.applications.fields;
-  for ( const { field, choices, i18n, fallback } of AREA_FIELDS ) {
+  const { createSelectInput, createCheckboxInput, createFormGroup } = foundry.applications.fields;
+  for ( const { field, kind = "select", choices, i18n, fallback } of AREA_FIELDS ) {
     if ( fieldset.querySelector(`[data-${MODULE_ID}-field="${field}"]`) ) continue;
 
-    const input = createSelectInput({
-      name: `flags.${MODULE_ID}.${field}`,
-      value: readFlag(doc, field) ?? fallback,
-      localize: false,
-      options: choices.map(v => ({
-        value: v,
-        label: game.i18n.localize(`${MODULE_ID}.${i18n}.choices.${v || "none"}`)
-      })),
-    });
+    const name = `flags.${MODULE_ID}.${field}`;
+    const value = readFlag(doc, field) ?? fallback;
+    const input = kind === "checkbox"
+      ? createCheckboxInput({ name, value })
+      : createSelectInput({
+        name,
+        value,
+        localize: false,
+        options: choices.map(v => ({
+          value: v,
+          label: game.i18n.localize(`${MODULE_ID}.${i18n}.choices.${v || "none"}`)
+        })),
+      });
     input.disabled = !app.isEditable;
 
     const group = createFormGroup({
@@ -265,7 +327,7 @@ function renderApplicationV2(app, element) {
       input,
       localize: false
     });
-    group.setAttribute(`data-${MODULE_ID}-field`, "");
+    group.setAttribute(`data-${MODULE_ID}-field`, field);
     fieldset.append(group);
   }
 }

@@ -1,6 +1,5 @@
 /* globals
 canvas,
-
 CONST,
 foundry,
 game,
@@ -8,17 +7,39 @@ game,
 /* eslint no-unused-vars: ["error", { "argsIgnorePattern": "^_" }] */
 "use strict";
 
+import { MODULE_ID } from "./const.js";
 import { log } from "./util.js";
 
 export const PATCHES = {};
 PATCHES.AUTOTARGET = {};
 
 /**
- * Apply a wall reflection effect to
+ * Target the tokens in a region, for the user who owns the region.
+ * Targets are set when a token enters the region (including tokens already in it when the behavior is created),
+ * released when it exits, and set again at the start of its turn in the region.
  */
 export class AutotargetRegionBehaviorType extends foundry.data.regionBehaviors.RegionBehaviorType {
   static defineSchema() {
-    return {};
+    const { StringField, BooleanField } = foundry.data.fields;
+    return {
+      targetType: new StringField({
+        required: true,
+        blank: false,
+        initial: "all",
+        choices: {
+          all: `${MODULE_ID}.autotarget.targetType.choices.all`,
+          ally: `${MODULE_ID}.autotarget.targetType.choices.ally`,
+          enemy: `${MODULE_ID}.autotarget.targetType.choices.enemy`,
+        },
+        label: `${MODULE_ID}.autotarget.targetType.label`,
+        hint: `${MODULE_ID}.autotarget.targetType.hint`,
+      }),
+      ignoreAttached: new BooleanField({
+        initial: true,
+        label: `${MODULE_ID}.autotarget.ignoreAttached.label`,
+        hint: `${MODULE_ID}.autotarget.ignoreAttached.hint`,
+      }),
+    };
   }
 
   /** @override */
@@ -28,24 +49,94 @@ export class AutotargetRegionBehaviorType extends foundry.data.regionBehaviors.R
     [CONST.REGION_EVENTS.TOKEN_TURN_START]: this.#onTokenTurnStart,
   };
 
+  // ----- NOTE: Who targets and who is targeted ----- //
+
   /**
-   * Can this region autotarget the given token?
-   * @param {Token} token
+   * The user whose targets this region sets.
+   * In order: the user who cast the template (flag set by the dnd5e patch), a non-GM user with owner permission
+   * for the region (active users first), the active GM.
+   * @param {RegionDocument} region
+   * @returns {User|null}
+   */
+  static regionOwner(region) {
+    const caster = game.users.get(region.getFlag(MODULE_ID, "caster"));
+    if ( caster ) return caster;
+    const owners = game.users.filter(u => !u.isGM && region.testUserPermission(u, "OWNER"));
+    return owners.find(u => u.active) ?? owners[0] ?? game.users.activeGM ?? null;
+  }
+
+  /**
+   * The token against which ally/enemy is determined.
+   * In order: the token attached to the region, the owner's token in the scene, otherwise none.
+   * @param {RegionDocument} region
+   * @param {User|null} owner
+   * @returns {TokenDocument|null}
+   */
+  static referenceToken(region, owner) {
+    const attached = region.attachment?.token;
+    if ( attached ) return attached;
+    if ( !owner ) return null;
+
+    // The user's character, if it has a token in the scene.
+    const tokens = region.parent?.tokens;
+    if ( !tokens ) return null;
+    const characterId = owner.character?.id;
+    if ( characterId ) {
+      const token = tokens.find(t => t.actorId === characterId);
+      if ( token ) return token;
+    }
+
+    // Otherwise, a token the user owns. GMs own everything, so skip them.
+    if ( owner.isGM ) return null;
+    return tokens.find(t => t.actor?.testUserPermission(owner, "OWNER")) ?? null;
+  }
+
+  /**
+   * Is the current user the one whose targets this region sets?
    * @returns {boolean}
    */
-  static _canAutotarget(token, regionD) {
-    // If the region does not have an attached token, return.
-    const attachedToken = regionD.attachment?.token?.object;
-    if ( !attachedToken ) return false;
-
-    // If the attached token is not currently controlled by the user, return.
-    if ( !canvas.tokens.controlled.includes(attachedToken) ) return false;
-
-    // If the attached token is the one entering, ignore.
-    if ( token === attachedToken ) return false;
-
-    return true;
+  _isTargetingUser() {
+    return game.user === this.constructor.regionOwner(this.region);
   }
+
+  /**
+   * Should this behavior target the given token?
+   * @param {TokenDocument} tokenD
+   * @returns {boolean}
+   */
+  _shouldTarget(tokenD) {
+    const region = this.region;
+    const attached = region.attachment?.token;
+    if ( this.ignoreAttached && attached && (attached.id === tokenD.id) ) return false;
+    if ( this.targetType === "all" ) return true;
+
+    // Ally/enemy are relative to the reference token. Without one, fall back to all.
+    const reference = this.constructor.referenceToken(region, this.constructor.regionOwner(region));
+    if ( !reference ) return true;
+
+    // Same disposition is an ally. Any other disposition (including neutral) is an enemy.
+    const sameSide = tokenD.disposition === reference.disposition;
+    return this.targetType === "ally" ? sameSide : !sameSide;
+  }
+
+  /**
+   * Set or release the target on a token for the current user, if this behavior applies.
+   * @param {AutotargetRegionBehaviorType} behavior
+   * @param {RegionEvent} event
+   * @param {boolean} targeted
+   */
+  static #update(behavior, event, targeted) {
+    const tokenD = event.data.token;
+    const token = tokenD?.object;
+    log(`Token ${tokenD?.name} ${targeted ? "in" : "out of"} ${event.region.name}.`);
+    if ( !token ) return;
+    if ( !behavior._isTargetingUser() || !behavior._shouldTarget(tokenD) ) return;
+
+    token.setTarget(targeted, { releaseOthers: false });
+    token.renderFlags.set({ refreshTarget: true });
+  }
+
+  // ----- NOTE: Region events ----- //
 
   /**
    * @type {RegionEvent} event
@@ -55,51 +146,11 @@ export class AutotargetRegionBehaviorType extends foundry.data.regionBehaviors.R
    *   - @prop {RegionDocument}     Region for the event
    *   - @prop {User} user          User that triggered the event
    */
-  static async #onTokenEnter(event) {
-    const data = event.data;
-    const tokenD = data.token;
-    const token = tokenD.object;
-    log(`Token ${data.token.name} entering ${event.region.name}!`);
-    if ( !(token && event.user === game.user) ) return; // Run for local user only.
-    if ( !AutotargetRegionBehaviorType._canAutotarget(token, this.region) ) return;
+  static async #onTokenEnter(event) { AutotargetRegionBehaviorType.#update(this, event, true); }
 
-    // Target the entering token.
-    token.setTarget(true, { releaseOthers: false });
+  static async #onTokenExit(event) { AutotargetRegionBehaviorType.#update(this, event, false); }
 
-    // Update the targeting UI.
-    token.renderFlags.set({refreshTarget: true});
-  }
-
-  static async #onTokenExit(event) {
-    const data = event.data;
-    const tokenD = data.token;
-    const token = tokenD.object;
-    log(`Token ${data.token.name} exiting ${event.region.name}!`);
-    if ( !(token && event.user === game.user) ) return; // Run for local user only.
-    if ( !AutotargetRegionBehaviorType._canAutotarget(token, this.region) ) return;
-
-    // Target the exiting token.
-    token.setTarget(false, { releaseOthers: false });
-
-    // Update the targeting UI.
-    token.renderFlags.set({refreshTarget: true});
-  }
-
-  static async #onTokenTurnStart(event) {
-    const data = event.data;
-    const tokenD = data.token;
-    const token = tokenD.object;
-    log(`Token ${data.token.name} starting round in ${event.region.name}!`);
-    if ( !(token && event.user === game.user) ) return; // Run for local user only.
-    if ( !AutotargetRegionBehaviorType._canAutotarget(token, this.region) ) return;
-
-    // Target the exiting token.
-    token.setTarget(true, { releaseOthers: false });
-
-    // Update the targeting UI.
-    token.renderFlags.set({refreshTarget: true});
-  }
-
+  static async #onTokenTurnStart(event) { AutotargetRegionBehaviorType.#update(this, event, true); }
 }
 
 /**
@@ -107,8 +158,8 @@ export class AutotargetRegionBehaviorType extends foundry.data.regionBehaviors.R
  * deselected. Substitute the PlaceableObject name in the hook event to
  * target a specific PlaceableObject type, for example "controlToken".
  *
- * If a token attached to a region is controlled/uncontrolled, update targeted tokens in that
- * region accordingly.
+ * If a token attached to a region with an autotarget behavior is controlled/uncontrolled,
+ * update targeted tokens in that region accordingly.
  *
  * @event
  * @category PlaceableObject
@@ -123,17 +174,21 @@ function controlToken(token, controlled) {
     const attachedTokenD = regionD.attachment?.token;
     if ( !attachedTokenD || attachedTokenD !== token.document ) continue;
 
-    // Found a region where this token is attached.
-    // Now trigger targeting for any token in this region.
-    for ( const regionTokenD of regionD.tokens ) {
-      if ( regionTokenD === attachedTokenD ) continue;
-      const regionToken = regionTokenD.object;
-      if ( !regionToken ) continue;
-      regionToken.setTarget(controlled, { releaseOthers: false }); // Target when controlled; untarget when not controlled.
-      regionToken.renderFlags.set({ refreshTarget: true });
+    for ( const behavior of regionD.behaviors ) {
+      if ( behavior.type !== `${MODULE_ID}.autotarget` || behavior.disabled ) continue;
+      if ( !behavior.system._isTargetingUser() ) continue;
+
+      // Found a region where this token is attached.
+      // Now trigger targeting for any token in this region.
+      for ( const regionTokenD of regionD.tokens ) {
+        if ( !behavior.system._shouldTarget(regionTokenD) ) continue;
+        const regionToken = regionTokenD.object;
+        if ( !regionToken ) continue;
+        regionToken.setTarget(controlled, { releaseOthers: false }); // Target when controlled; untarget when not.
+        regionToken.renderFlags.set({ refreshTarget: true });
+      }
     }
   }
 }
 
 PATCHES.AUTOTARGET.HOOKS = { controlToken };
-

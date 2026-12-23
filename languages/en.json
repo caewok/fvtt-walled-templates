@@ -185,5 +185,15 @@
     "walledtemplates.attachTo.hint": "Attach the template to the caster or the first targeted token so it moves with that token.",
     "walledtemplates.attachTo.choices.none": "None",
     "walledtemplates.attachTo.choices.caster": "Caster",
-    "walledtemplates.attachTo.choices.target": "First target"
+    "walledtemplates.attachTo.choices.target": "First target",
+
+    "walledtemplates.autotarget.label": "Autotarget",
+    "walledtemplates.autotarget.hint": "Automatically target tokens within the spell area",
+    "walledtemplates.autotarget.targetType.label": "Target Type",
+    "walledtemplates.autotarget.targetType.hint": "Ally and Enemy compare to the attached token, then the owner's token.",
+    "walledtemplates.autotarget.targetType.choices.all": "All",
+    "walledtemplates.autotarget.targetType.choices.ally": "Ally",
+    "walledtemplates.autotarget.targetType.choices.enemy": "Enemy",
+    "walledtemplates.autotarget.ignoreAttached.label": "Ignore Attached Token",
+    "walledtemplates.autotarget.ignoreAttached.label": "Do not target the token to which this region is attached."
 }
