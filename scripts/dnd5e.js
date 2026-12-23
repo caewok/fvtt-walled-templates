@@ -34,6 +34,10 @@ const WALLS_BLOCK_FIELD = "wallRestriction";
 const SHAPE_BEHAVIOR_CHOICES = ["", "reflect", "spread", "both"];
 const SHAPE_BEHAVIOR_FIELD = "shapeBehavior";
 
+/** "" = none. Caster = the activity's usage token. Target = the first targeted token. */
+const ATTACH_CHOICES = ["", "caster", "target"];
+const ATTACH_FIELD = "attachTo";
+
 /**
  * Selects added to the Area fieldset.
  * `i18n` is the lang key prefix; `fallback` is the value displayed when no flag is stored.
@@ -41,6 +45,7 @@ const SHAPE_BEHAVIOR_FIELD = "shapeBehavior";
 const AREA_FIELDS = [
   { field: WALLS_BLOCK_FIELD, choices: WALLS_BLOCK_CHOICES, i18n: "wallRestriction", fallback: "move" }, // Default for dnd5e.
   { field: SHAPE_BEHAVIOR_FIELD, choices: SHAPE_BEHAVIOR_CHOICES, i18n: "shapeBehavior", fallback: "" },
+  { field: ATTACH_FIELD, choices: ATTACH_CHOICES, i18n: "attachTo", fallback: "" },
 ];
 
 // ----- NOTE: Setup ----- //
@@ -91,19 +96,74 @@ function behaviorData(mode) {
   return out;
 }
 
+/**
+ * Token to which the template should attach, if any.
+ * @param {Activity} activity
+ * @param {string} [mode]   "", "caster", "target"
+ * @returns {TokenDocument|null}  Null if not requested or no suitable token; the template is then placed freely.
+ */
+function resolveAttachToken(activity, mode) {
+  let token;
+  if ( mode === "caster" ) token = activity.getUsageToken();
+  else if ( mode === "target" ) token = [...game.user.targets][0]?.document;
+  return (token && token.parent === canvas.scene) ? token : null;
+}
+
+/**
+ * Anchor a shape being placed at a token, as Foundry does for a hovered token with the attachToToken option.
+ * @param {BaseShapeData} shape
+ * @param {TokenDocument} token
+ */
+function anchorShape(shape, token) {
+  const source = token._source;
+  if ( shape.type === "emanation" ) {
+    shape.updateSource({ base: {
+      x: source.x,
+      y: source.y,
+      width: source.width,
+      height: source.height,
+      shape: source.shape }
+    });
+  } else shape.move(token.getMovementOrigin(source));
+}
+
+/**
+ * Add an onMove callback to the placement options that keeps the preview shape on the token.
+ * Returning false from onMove replaces Foundry's default pointer-following movement.
+ * @param {object} options    Options for placeRegions
+ * @param {TokenDocument} token
+ * @returns {object}
+ */
+function anchorOptions(options, token) {
+  const prevOnMove = options.onMove;
+  return {
+    ...options,
+    onMove: args => {
+      if ( prevOnMove?.(args) === false ) return false;
+      anchorShape(args.shape, token);
+      return false;
+    }
+  };
+}
+
 // ----- NOTE: Applying setting on creation ---- //
 
 /** @type {{ restriction: string|undefined, behaviors: object[] }|undefined} */
 let pending;
+
+/** @type {TokenDocument|null|undefined} Token chosen at the start of placement, for the final region data. */
+let attachedToken;
 
 /**
  * Hook dnd5e.preCreateMeasuredTemplate. Fires just before the player is prompted to place the template.
  * The preview region data has no link back to the activity, so record the settings here.
  */
 function preCreateMeasuredTemplate(activity, config) {
+  attachedToken = resolveAttachToken(activity, getActivitySetting(activity, ATTACH_FIELD));
   pending = {
     restriction: getActivitySetting(activity, WALLS_BLOCK_FIELD),
     behaviors: behaviorData(getActivitySetting(activity, SHAPE_BEHAVIOR_FIELD)),
+    token: attachedToken,
   };
 }
 
@@ -113,9 +173,22 @@ function preCreateMeasuredTemplate(activity, config) {
 function createMeasuredTemplate(activity, regionData) {
   const restriction = getActivitySetting(activity, WALLS_BLOCK_FIELD);
   const behaviors = behaviorData(getActivitySetting(activity, SHAPE_BEHAVIOR_FIELD));
+
+  // Attach after placement: dnd5e reads attachment.token from the preview and assumes only emanations have one.
+  // Stationary templates stay where placed.
+  const token = attachedToken;
+  attachedToken = undefined;
+  const attach = token && !activity.target?.template?.stationary;
+
   for ( const d of regionData ) {
     if ( restriction !== undefined ) foundry.utils.mergeObject(d, { restriction: restrictionData(restriction) });
     if ( behaviors.length ) d.behaviors = [...(d.behaviors ?? []), ...behaviors.map(b => ({ ...b }))];
+    if ( attach ) {
+      // A Region attached to a Token must be only in the Token's level and have the same hidden state.
+      d.attachment = { ...d.attachment, token: token.id };
+      d.levels = [token.level];
+      d.hidden = token.hidden;
+    }
   }
 }
 
@@ -123,7 +196,7 @@ function createMeasuredTemplate(activity, regionData) {
  * Apply the restriction to the placement preview so the preview is clipped by walls too.
  * Similarly, ensure the preview uses the same reflected/spread behavior, if so chosen.
  */
-function placeRegions(wrapped, dataArray, ...args) {
+function placeRegions(wrapped, dataArray, options = {}, ...args) {
   const settings = pending;
   pending = undefined;
   if ( settings && Array.isArray(dataArray) ) {
@@ -140,8 +213,9 @@ function placeRegions(wrapped, dataArray, ...args) {
       if ( settings.behaviors.length ) changes.behaviors = settings.behaviors.map(b => ({ ...b }));
       return foundry.utils.mergeObject(d, changes, { inplace: false });
     });
+    if ( settings.token ) options = anchorOptions(options, settings.token);
   }
-  return wrapped(dataArray, ...args);
+  return wrapped(dataArray, options, ...args);
 }
 
 PATCHES["foundry.canvas.layers.RegionLayer"] = { dnd5e: { WRAPS: { placeRegions } } };
@@ -167,7 +241,7 @@ function renderApplicationV2(app, element) {
     ? '[name="target.template.type"]'
     : '[name="system.target.template.type"]';
   const fieldset = element.querySelector(selector)?.closest("fieldset");
-  if (!fieldset || fieldset.querySelector(`[data-${MODULE_ID}-field]`)) return;
+  if ( !fieldset ) return;
 
   const doc = activity ?? item;
   const { createSelectInput, createFormGroup } = foundry.applications.fields;

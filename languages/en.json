@@ -179,5 +179,11 @@
     "walledtemplates.shapeBehavior.choices.none": "None",
     "walledtemplates.shapeBehavior.choices.reflect": "Reflect",
     "walledtemplates.shapeBehavior.choices.spread": "Spread",
-    "walledtemplates.shapeBehavior.choices.both": "Both"
+    "walledtemplates.shapeBehavior.choices.both": "Both",
+
+    "walledtemplates.attachTo.label": "Attach To",
+    "walledtemplates.attachTo.hint": "Attach the template to the caster or the first targeted token so it moves with that token.",
+    "walledtemplates.attachTo.choices.none": "None",
+    "walledtemplates.attachTo.choices.caster": "Caster",
+    "walledtemplates.attachTo.choices.target": "First target"
 }
