@@ -1,5 +1,6 @@
 /* globals
 canvas,
+document,
 foundry,
 fromUuidSync,
 game,
@@ -301,10 +302,21 @@ function renderApplicationV2(app, element) {
   const fieldset = element.querySelector(selector)?.closest("fieldset");
   if ( !fieldset ) return;
 
+  // Place the module's settings in their own fieldset immediately after the Area fieldset.
+  let moduleFieldset = fieldset.parentElement.querySelector(`:scope > fieldset[data-${MODULE_ID}-fieldset]`);
+  if ( !moduleFieldset ) {
+    moduleFieldset = document.createElement("fieldset");
+    moduleFieldset.setAttribute(`data-${MODULE_ID}-fieldset`, "");
+    const legend = document.createElement("legend");
+    legend.textContent = game.i18n.localize(`${MODULE_ID}.LegendTitle`);
+    moduleFieldset.append(legend);
+    fieldset.after(moduleFieldset);
+  }
+
   const doc = activity ?? item;
   const { createSelectInput, createCheckboxInput, createFormGroup } = foundry.applications.fields;
   for ( const { field, kind = "select", choices, i18n, fallback } of AREA_FIELDS ) {
-    if ( fieldset.querySelector(`[data-${MODULE_ID}-field="${field}"]`) ) continue;
+    if ( moduleFieldset.querySelector(`[data-${MODULE_ID}-field="${field}"]`) ) continue;
 
     const name = `flags.${MODULE_ID}.${field}`;
     const value = readFlag(doc, field) ?? fallback;
@@ -328,7 +340,7 @@ function renderApplicationV2(app, element) {
       localize: false
     });
     group.setAttribute(`data-${MODULE_ID}-field`, field);
-    fieldset.append(group);
+    moduleFieldset.append(group);
   }
 }
 
