@@ -1,6 +1,7 @@
 ## 14.0.0
 Update for Foundry v14.
 Change version numbering to follow Foundry versions.
+Update libGeometry to v0.7.5.
 
 Switch to using region behaviors for autotarget, reflect, and spread.
 Remove settings and old options specific to MeasuredTemplates (now deprecated in Foundry v14.)
