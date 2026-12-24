@@ -79,38 +79,7 @@ export const FLAGS = {
 };
 
 export const LABELS = {
-  WALLS_BLOCK: {
-    unwalled: "walledtemplates.MeasuredTemplateConfiguration.unwalled",
-    walled: "walledtemplates.MeasuredTemplateConfiguration.walled",
-    recurse: "walledtemplates.MeasuredTemplateConfiguration.recurse"
-  },
 
-  WALL_RESTRICTION: {
-    light: "WALL.FIELDS.light.label",
-    move: "WALL.FIELDS.move.label",
-    sight: "WALL.FIELDS.sight.label",
-    sound: "WALL.FIELDS.sound.label",
-  },
-
-  TEMPLATE_HIDE: {
-    globalDefault: "walledtemplates.MeasuredTemplateConfiguration.globalDefault",
-    alwaysHide: "walledtemplates.MeasuredTemplateConfiguration.alwaysHide",
-    alwaysShow: "walledtemplates.MeasuredTemplateConfiguration.alwaysShow",
-  },
-
-  SPELL_TEMPLATE: {},
-
-  GLOBAL_DEFAULT: "globalDefault",
-};
-
-LABELS.SPELL_TEMPLATE.WALLS_BLOCK = foundry.utils.duplicate(LABELS.WALLS_BLOCK);
-LABELS.SPELL_TEMPLATE.WALL_RESTRICTION = foundry.utils.duplicate(LABELS.WALL_RESTRICTION);
-LABELS.SPELL_TEMPLATE.WALLS_BLOCK.globalDefault = "walledtemplates.MeasuredTemplateConfiguration.globalDefault";
-LABELS.SPELL_TEMPLATE.WALL_RESTRICTION.globalDefault = "walledtemplates.MeasuredTemplateConfiguration.globalDefault";
-LABELS.SPELL_TEMPLATE.ATTACH_TOKEN = {
-  na: "walledtemplates.dnd5e-spell-config.attach-token.na",
-  caster: "walledtemplates.dnd5e-spell-config.attach-token.caster",
-  target: "walledtemplates.dnd5e-spell-config.attach-token.target"
 };
 
 export const NOTIFICATIONS = {

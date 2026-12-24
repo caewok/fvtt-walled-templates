@@ -20,6 +20,17 @@ export class SpreadRegionBehaviorType extends foundry.data.regionBehaviors.Regio
 }
 
 /**
+ * Is this one of our enabled spread behaviors?
+ * @param {RegionBehavior} behavior
+ * @returns {boolean}
+ */
+const SPREAD_BEHAVIOR_TYPE = `${MODULE_ID}.spread`;
+
+function isShapeBehavior(behavior) {
+  return behavior.type === SPREAD_BEHAVIOR_TYPE && !behavior.disabled;
+}
+
+/**
  * Wrap for each shape that should be reflected.
  *
  * From FoundryVTT v14:
@@ -27,6 +38,8 @@ export class SpreadRegionBehaviorType extends foundry.data.regionBehaviors.Regio
  * This function may return a single positively-orientated and non-selfintersecting Clipper path instead of a tree,
  * which is automatically converted to a Clipper polygon tree.
  * This function is called only once. It is not called if the shape is empty.
+ *
+ * @param {function} wrapped
  * @returns {ClipperLib.PolyTree|ClipperPoint[]|Point[]|number[]}
  * @protected
  * @abstract
@@ -34,35 +47,35 @@ export class SpreadRegionBehaviorType extends foundry.data.regionBehaviors.Regio
 function _createClipperPolyTree(wrapped) {
   if ( this.hole
     || !(this.parent instanceof foundry.documents.RegionDocument)
-    || !this.parent.behaviors.some(b => b.type === `${MODULE_ID}.spread`) ) return wrapped();
+    || !this.parent.behaviors.some(b => isShapeBehavior(b)) ) return wrapped();
 
   try {
     let handler;
     switch ( this.type ) {
       case "circle":
         handler = SpreadCircleGeometry.fromShape(this, {
-          wallRestriction: "move", // TODO: Allow selection of restriction type in behavior.
+          wallRestriction: this.parent.restriction.enabled ? this.parent.restriction.type : "move",
           maxRecursions: 10, // TODO: Make a module CONFIG? Option in the behavior?
         });
         break;
 
       case "ellipse":
         handler = SpreadEllipseGeometry.fromShape(this, {
-          wallRestriction: "move", // TODO: Allow selection of restriction type in behavior.
+          wallRestriction: this.parent.restriction.enabled ? this.parent.restriction.type : "move",
           maxRecursions: 10, // TODO: Make a module CONFIG? Option in the behavior?
         });
         break;
 
       case "cone":
         handler = SpreadConeGeometry.fromShape(this, {
-          wallRestriction: "move", // TODO: Allow selection of restriction type in behavior.
+          wallRestriction: this.parent.restriction.enabled ? this.parent.restriction.type : "move",
           maxRecursions: 10, // TODO: Make a module CONFIG? Option in the behavior?
         });
         break;
 
       case "rectangle":
         handler = SpreadRectangleGeometry.fromShape(this, {
-          wallRestriction: "move", // TODO: Allow selection of restriction type in behavior.
+          wallRestriction: this.parent.restriction.enabled ? this.parent.restriction.type : "move",
           maxRecursions: 10, // TODO: Make a module CONFIG? Option in the behavior?
         });
         break;

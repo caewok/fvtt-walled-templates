@@ -1,56 +1,7 @@
 {
-    "walledtemplates.MeasuredTemplateConfiguration.LegendTitle": "Walled Templates",
 
-    "walledtemplates.MeasuredTemplateConfiguration.hint": "Settings specific to the Walled Template module",
-    "walledtemplates.MeasuredTemplateConfiguration.legend.walls": "Walls",
-    "walledtemplates.MeasuredTemplateConfiguration.legend.tokens": "Tokens",
 
-    "walledtemplates.MeasuredTemplateConfiguration.walls-block.Name": "Walls",
-    "walledtemplates.MeasuredTemplateConfiguration.walls-block.Hint": "Circles/Rectangles: Spread; Rays/Cones: Reflect.",
-
-    "walledtemplates.MeasuredTemplateConfiguration.wall-restriction-type.Name": "Wall Type",
-    "walledtemplates.MeasuredTemplateConfiguration.walls-restriction-type.Hint": "Template ignores walls that do not block this type.",
-
-    "walledtemplates.MeasuredTemplateConfiguration.globalDefault": "Use global default",
-    "walledtemplates.MeasuredTemplateConfiguration.unwalled": "Do not block template",
-    "walledtemplates.MeasuredTemplateConfiguration.walled": "Block template",
-    "walledtemplates.MeasuredTemplateConfiguration.recurse": "Reflect/Spread template",
-
-    "walledtemplates.MeasuredTemplateConfiguration.alwaysHide": "Always Hide",
-    "walledtemplates.MeasuredTemplateConfiguration.alwaysShow": "Always Show",
-
-    "walledtemplates.MeasuredTemplateConfiguration.attach-token.Name": "Attached Token?",
-    "walledtemplates.MeasuredTemplateConfiguration.attach-token.Hint": "Connect this template so it moves along with the token.",
-    "walledtemplates.MeasuredTemplateConfiguration.attach-token.useSelectedToken": "Attach last selected token",
-    "walledtemplates.MeasuredTemplateConfiguration.attach-token.useTargetedToken": "Attach last targeted token",
-    "walledtemplates.MeasuredTemplateConfiguration.attach-token.removeToken": "Remove attached token",
-
-    "walledtemplates.MeasuredTemplateConfiguration.rotate-with-token.Name": "Rotate with Attached",
-    "walledtemplates.MeasuredTemplateConfiguration.rotate-with-token.Hint": "When token rotates, rotate this template around the token.",
-
-    "walledtemplates.MeasuredTemplateConfiguration.no-autotarget.Name": "Do not autotarget",
-    "walledtemplates.MeasuredTemplateConfiguration.no-autotarget.Hint": "When enabled, overrides settings to not target tokens with this template.",
-
-    "walledtemplates.MeasuredTemplateConfiguration.hide-border.Name": "Hide Border",
-    "walledtemplates.MeasuredTemplateConfiguration.hide-border.Hint": "Overrides settings to always show or hide the border of this template.",
-
-    "walledtemplates.MeasuredTemplateConfiguration.hide-highlighting.Name": "Hide Highlighting",
-    "walledtemplates.MeasuredTemplateConfiguration.hide-highlighting.Hint": "Overrides settings to always show or hide highlighting for this template.",
-
-    "walledtemplates.MeasuredTemplateConfiguration.show-hover.Name": "Show on Hover",
-    "walledtemplates.MeasuredTemplateConfiguration.show-hover.Hint": "Overrides settings to always or never show the template when hovering over a token within the template.",
-
-    "walledtemplates.MeasuredTemplateConfiguration.elevation.Name": "Elevation",
-
-    "walledtemplates.MeasuredTemplateConfiguration.legend.snapping": "Snap-to-Grid",
-
-    "walledtemplates.dnd5e-spell-config.attach-token.Name": "Attach to?",
-    "walledtemplates.dnd5e-spell-config.attach-token.na": "N/A",
-    "walledtemplates.dnd5e-spell-config.attach-token.caster": "Caster",
-    "walledtemplates.dnd5e-spell-config.attach-token.target": "Last Targeted",
-
-    "walledtemplates.dnd5e-spell-config.add-token-size.Name": "Add token size to template",
-    "walledtemplates.dnd5e-spell-config.add-token-size.Hint": "If spell originates at the center of a token, add the token size (min of width/height) to the template size.",
+    "walledtemplates.LegendTitle": "Walled Templates",
 
     "walledtemplates.settings.submenu.title": "Default Shape Settings",
 
@@ -163,5 +114,37 @@
 
     "walledtemplates.RegionBehavior.autotarget.hint": "Automatically targets tokens within the region.",
     "walledtemplates.RegionBehavior.reflect.hint": "Reflect region shapes off walls. Only affects lines and cones shapes within the region.",
-    "walledtemplates.RegionBehavior.spread.hint": "Allow region shapes to spread around walls. Only affects circles, ellipses, cones, and rectangle shapes within the region."
+    "walledtemplates.RegionBehavior.spread.hint": "Allow region shapes to spread around walls. Only affects circles, ellipses, cones, and rectangle shapes within the region.",
+
+    "walledtemplates.wallRestriction.label": "Walls Block Area",
+    "walledtemplates.wallRestriction.hint": "Choose which walls restrict the shape of the region created for this area.",
+    "walledtemplates.wallRestriction.choices.none": "No",
+    "walledtemplates.wallRestriction.choices.darkness": "Darkness-blocking walls",
+    "walledtemplates.wallRestriction.choices.light": "Light-blocking walls",
+    "walledtemplates.wallRestriction.choices.move": "Movement-blocking walls",
+    "walledtemplates.wallRestriction.choices.sight": "Sight-blocking walls",
+    "walledtemplates.wallRestriction.choices.sound": "Sound-blocking walls",
+
+    "walledtemplates.shapeBehavior.label": "Spread/Reflect",
+    "walledtemplates.shapeBehavior.hint": "Reflection affects lines or cones. Spread affects circles, ellipses, rectangles, or cones.",
+    "walledtemplates.shapeBehavior.choices.none": "None",
+    "walledtemplates.shapeBehavior.choices.reflect": "Reflect",
+    "walledtemplates.shapeBehavior.choices.spread": "Spread",
+    "walledtemplates.shapeBehavior.choices.both": "Both",
+
+    "walledtemplates.attachTo.label": "Attach To",
+    "walledtemplates.attachTo.hint": "Attach the template to the caster or the first targeted token so it moves with that token.",
+    "walledtemplates.attachTo.choices.none": "None",
+    "walledtemplates.attachTo.choices.caster": "Caster",
+    "walledtemplates.attachTo.choices.target": "First target",
+
+    "walledtemplates.autotarget.label": "Autotarget",
+    "walledtemplates.autotarget.hint": "Automatically target tokens within the spell area",
+    "walledtemplates.autotarget.targetType.label": "Target Type",
+    "walledtemplates.autotarget.targetType.hint": "Ally and Enemy compare to the attached token, then the owner's token.",
+    "walledtemplates.autotarget.targetType.choices.all": "All",
+    "walledtemplates.autotarget.targetType.choices.ally": "Ally",
+    "walledtemplates.autotarget.targetType.choices.enemy": "Enemy",
+    "walledtemplates.autotarget.ignoreAttached.label": "Ignore Attached Token",
+    "walledtemplates.autotarget.ignoreAttached.label": "Do not target the token to which this region is attached."
 }
