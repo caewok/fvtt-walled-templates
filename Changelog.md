@@ -1,3 +1,11 @@
+## 14.0.0
+Update for Foundry v14.
+Change version numbering to follow Foundry versions.
+
+Switch to using region behaviors for autotarget, reflect, and spread.
+Remove settings and old options specific to MeasuredTemplates (now deprecated in Foundry v14.)
+Add selection options to the dnd spell configuration and activity configuration immediately after the area configuration.
+
 ## 0.9.6
 Catch when token.actor is undefined. #150.
 Update to libGeometry v0.5.2.
