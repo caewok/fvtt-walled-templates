@@ -3,6 +3,7 @@ game,
 canvas,
 CONFIG,
 CONST,
+document,
 */
 
 "use strict";
@@ -18,7 +19,7 @@ import { Square } from "./geometry/RegularPolygon/Square.js";
 export function log(...args) {
   try {
     if ( CONFIG[MODULE_ID].debug ) console.debug(MODULE_ID, "|", ...args);
-  } catch(e) { // eslint-disable-line no-unused-vars
+  } catch(e) {
     // Empty
   }
 }
@@ -134,3 +135,13 @@ export function constructTabNavigation(tabElements = []) {
   tabElements.forEach(elem => tabNav.appendChild(elem));
   return tabNav;
 }
+
+/**
+ * Cross x and y axes of two points.
+ * E.g., a.x * b.y - b.x * a.y or equally, a.x * b.y - a.y * b.x
+ * @param {PIXI.Point} a
+ * @param {PIXI.Point} b
+ * @returns {number}
+ */
+export function cross2d(a, b) { return (a.x * b.y) - (b.x * a.y); }
+

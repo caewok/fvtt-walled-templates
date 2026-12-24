@@ -79,38 +79,7 @@ export const FLAGS = {
 };
 
 export const LABELS = {
-  WALLS_BLOCK: {
-    unwalled: "walledtemplates.MeasuredTemplateConfiguration.unwalled",
-    walled: "walledtemplates.MeasuredTemplateConfiguration.walled",
-    recurse: "walledtemplates.MeasuredTemplateConfiguration.recurse"
-  },
 
-  WALL_RESTRICTION: {
-    light: "WALL.FIELDS.light.label",
-    move: "WALL.FIELDS.move.label",
-    sight: "WALL.FIELDS.sight.label",
-    sound: "WALL.FIELDS.sound.label",
-  },
-
-  TEMPLATE_HIDE: {
-    globalDefault: "walledtemplates.MeasuredTemplateConfiguration.globalDefault",
-    alwaysHide: "walledtemplates.MeasuredTemplateConfiguration.alwaysHide",
-    alwaysShow: "walledtemplates.MeasuredTemplateConfiguration.alwaysShow",
-  },
-
-  SPELL_TEMPLATE: {},
-
-  GLOBAL_DEFAULT: "globalDefault",
-};
-
-LABELS.SPELL_TEMPLATE.WALLS_BLOCK = foundry.utils.duplicate(LABELS.WALLS_BLOCK);
-LABELS.SPELL_TEMPLATE.WALL_RESTRICTION = foundry.utils.duplicate(LABELS.WALL_RESTRICTION);
-LABELS.SPELL_TEMPLATE.WALLS_BLOCK.globalDefault = "walledtemplates.MeasuredTemplateConfiguration.globalDefault";
-LABELS.SPELL_TEMPLATE.WALL_RESTRICTION.globalDefault = "walledtemplates.MeasuredTemplateConfiguration.globalDefault";
-LABELS.SPELL_TEMPLATE.ATTACH_TOKEN = {
-  na: "walledtemplates.dnd5e-spell-config.attach-token.na",
-  caster: "walledtemplates.dnd5e-spell-config.attach-token.caster",
-  target: "walledtemplates.dnd5e-spell-config.attach-token.target"
 };
 
 export const NOTIFICATIONS = {
@@ -147,6 +116,12 @@ export const ICONS = {
   MODULE: "fa-solid fa-object-group",
 };
 
+// Icons used in this module in controls or tabs
+export const FA_ICONS = {
+  AUTOTARGET: "fa-solid fa-bullseye",     // https://fontawesome.com/icons/classic/solid/bullseye
+  REFLECT: "fa-solid fa-arrow-turn-down", // https://fontawesome.com/icons/classic/solid/arrow-turn-down
+};
+
 // Hook init b/c game.modules is not initialized at start.
 Hooks.once("init", function () {
   MODULES.DRAG_RULER.ACTIVE = game.modules.get(MODULES.DRAG_RULER.ID)?.active;
@@ -154,3 +129,22 @@ Hooks.once("init", function () {
   MODULES.LEVELS.ACTIVE = game.modules.get(MODULES.LEVELS.ID)?.active;
   MODULES.WALL_HEIGHT.ACTIVE = game.modules.get(MODULES.WALL_HEIGHT.ID)?.active;
 });
+
+/**
+ * Checks for libGeometery.
+ * @type {object}
+ */
+export const GEOMETRY_LIB_OPTS = {
+  // What geometries we need to track.
+  placeableGeometries: [
+    "Tile",
+    "Token",
+    "Region",
+    "Wall",
+    "Level",
+  ],
+
+  wallHeightRequired: false,
+  tokenHeightRequired: false,
+};
+

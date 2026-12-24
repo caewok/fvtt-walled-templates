@@ -23,6 +23,8 @@ t.shape._sweep.cornersEncountered.forEach(corner => draw.point(pointFromKey(corn
 
 */
 
+const tmpPt = new PIXI.Point();
+
 /**
  * Extend Clockwise Sweep to track when the sweep hits wall corners or wall edges.
  * Used for bounce and spread options for templates.
@@ -44,6 +46,8 @@ export class ClockwiseSweepShape extends foundry.canvas.geometry.ClockwiseSweepP
 
   /** @inheritdoc */
   _compute() {
+    // Cannot define tmpPt on module load b/c PIXI.Point.tmp not yet defined.
+    //tmpPt ??= PIXI.Point.tmp;
     this.cornersEncountered.clear();
     this.edgesEncountered.clear();
     super._compute();
@@ -56,9 +60,7 @@ export class ClockwiseSweepShape extends foundry.canvas.geometry.ClockwiseSweepP
     // Super will skip repeated points, which really should not happen in sweep.
     // const l = this.points.length;
     // if ( (x === this.points[l-2]) && (y === this.points[l-1]) ) return this;
-    const tmp = PIXI.Point.fromObject(point);
-    if ( point.isEndpoint ) this.cornersEncountered.add(tmp.key);
-    tmp.release();
+    if ( point.isEndpoint ) this.cornersEncountered.add(tmpPt.copyFrom(point).key); // Floored integer (pixel)
     point.cwEdges.forEach(edge => this.edgesEncountered.add(edge));
   }
 }

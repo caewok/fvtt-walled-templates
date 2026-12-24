@@ -1,45 +1,73 @@
 /* globals
-canvas,
+foundry,
 game,
-ui,
 */
 /* eslint no-unused-vars: ["error", { "argsIgnorePattern": "^_" }] */
 "use strict";
 
-import { Settings as ModuleSettings } from "./settings.js";
+import { MODULE_ID } from "./const.js";
 import { Patcher } from "./Patcher.js";
-
-import { PATCHES as PATCHES_MeasuredTemplate } from "./MeasuredTemplate.js";
-import { PATCHES as PATCHES_MeasuredTemplateConfig } from "./MeasuredTemplateConfig.js";
-import { PATCHES as PATCHES_Token } from "./Token.js";
-import { PATCHES as PATCHES_Wall } from "./Wall.js";
-import { PATCHES as PATCHES_ActiveEffect } from "./ActiveEffect.js";
-import { PATCHES as PATCHES_GridLayer } from "./GridLayer.js";
-import { PATCHES as PATCHES_ItemSheet5e } from "./ItemSheet5e.js";
-
 
 // Settings
 import { PATCHES as PATCHES_ClientSettings } from "./ModuleSettingsAbstract.js";
 
+// Region Behaviors
+import { PATCHES as PATCHES_Autotarget } from "./AutotargetRegionBehaviorType.js";
+import { PATCHES as PATCHES_Reflect } from "./ReflectRegionBehaviorType.js";
+import { PATCHES as PATCHES_Spread } from "./SpreadRegionBehaviorType.js";
+import { unionPolyTrees } from "./WalledShapeGeometry.js";
+import { PATCHES as PATCHES_RegionDocument } from "./RegionDocument.js";
+
+// Dnd5e
+import { SYSTEM_PATCHES as SYSTEM_PATCHES_dnd5e } from "./dnd5e.js";
+
+// Combine the cone methods, because only one can be registered.
+function combinedFn(wrapped) {
+  if ( this.hole
+    || !(this.parent instanceof foundry.documents.RegionDocument) ) return wrapped();
+
+  const hasReflect = this.parent.behaviors.some(b => b.type === `${MODULE_ID}.reflect`);
+  const hasSpread = this.parent.behaviors.some(b => b.type === `${MODULE_ID}.spread`);
+  if ( hasSpread && hasReflect ) {
+    const spread = PATCHES_Spread.SPREAD.WRAPS._createClipperPolyTree.call(this, wrapped);
+    const reflect = PATCHES_Reflect.REFLECT.WRAPS._createClipperPolyTree.call(this, wrapped);
+    const results = [spread, reflect].filter(obj => obj && obj.m_AllPolys?.length);
+    if ( !results.length ) return wrapped();
+    if ( results.length === 1 ) return results[0];
+    return unionPolyTrees(results);
+
+  } else if ( hasSpread ) return PATCHES_Spread.SPREAD.WRAPS._createClipperPolyTree.call(this, wrapped);
+  else if ( hasReflect ) return PATCHES_Reflect.REFLECT.WRAPS._createClipperPolyTree.call(this, wrapped);
+  else return wrapped();
+}
+
+const PATCHES_Cone = {
+  CONE: {
+    WRAPS: { _createClipperPolyTree: combinedFn },
+  },
+};
+
 export const PATCHES = {
-  "foundry.documents.ActiveEffect": PATCHES_ActiveEffect,
   "foundry.helpers.ClientSettings": PATCHES_ClientSettings,
-  "foundry.canvas.layers.GridLayer": PATCHES_GridLayer,
+  "foundry.documents.RegionDocument": PATCHES_RegionDocument,
 
-  "CONFIG.MeasuredTemplate.objectClass": PATCHES_MeasuredTemplate,
-  // "foundry.canvas.placeables.MeasuredTemplate": PATCHES_MeasuredTemplate,
+  // Reflect shapes.
+  "foundry.data.LineShapeData": PATCHES_Reflect,
 
-  "foundry.applications.sheets.MeasuredTemplateConfig": PATCHES_MeasuredTemplateConfig,
-  "foundry.canvas.placeables.Token": PATCHES_Token,
-  "foundry.canvas.placeables.Wall": PATCHES_Wall,
+  // Spread shapes.
+  "foundry.data.CircleShapeData": PATCHES_Spread,
+  "foundry.data.EllipseShapeData": PATCHES_Spread,
+  "foundry.data.RectangleShapeData": PATCHES_Spread,
+
+  // Both
+  "foundry.data.ConeShapeData": PATCHES_Cone, // Fails: foundry.utils.mergeObject(PATCHES_Spread, PATCHES_Reflect),
+
+  // Hooks only.
+  Autotarget: PATCHES_Autotarget,
 };
 
 
-const SYSTEM_PATCHES = {
-  dnd5e: {
-    "dnd5e.applications.item.ItemSheet5e": PATCHES_ItemSheet5e,
-  },
-}
+const SYSTEM_PATCHES = SYSTEM_PATCHES_dnd5e;
 
 
 export const PATCHER = new Patcher();
@@ -47,27 +75,14 @@ export const PATCHER = new Patcher();
 
 export function initializePatching() {
   PATCHER.addPatchesFromRegistrationObject(PATCHES);
-  if ( Object.hasOwn(SYSTEM_PATCHES, game.system.id) ) PATCHER.addPatchesFromRegistrationObject(SYSTEM_PATCHES[game.system.id]);
-
-  PATCHER.registerGroup("BASIC");
-  PATCHER.registerGroup(game.system.id);
-}
-
-/**
- * Register the autotargeting patches. Must be done after settings are enabled.
- */
-export function registerAutotargeting() {
-  const autotarget = ModuleSettings.get(ModuleSettings.KEYS.AUTOTARGET.MENU) !== ModuleSettings.KEYS.AUTOTARGET.CHOICES.NO;
-
-  // Disable existing targeting before completely removing autotarget patches
-  if ( PATCHER.groupIsRegistered("AUTOTARGET") && !autotarget ) {
-    canvas.templates.placeables.forEach(t => t.autotargetTokens());
+  if ( Object.hasOwn(SYSTEM_PATCHES, game.system.id) ) {
+    PATCHER.addPatchesFromRegistrationObject(SYSTEM_PATCHES[game.system.id]);
   }
 
-  PATCHER.deregisterGroup("AUTOTARGET");
-  if ( autotarget ) { PATCHER.registerGroup("AUTOTARGET"); }
-
-  // Redraw the toggle button.
-  if ( canvas.templates.active
-    && ui.controls ) ui.controls.initialize({layer: canvas.templates.constructor.layerOptions.name});
+  PATCHER.registerGroup("BASIC");
+  PATCHER.registerGroup("AUTOTARGET");
+  PATCHER.registerGroup("REFLECT");
+  PATCHER.registerGroup("SPREAD");
+  PATCHER.registerGroup("CONE");
+  PATCHER.registerGroup(game.system.id);
 }

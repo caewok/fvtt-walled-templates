@@ -1,8 +1,9 @@
 /* globals
-Hooks,
+Dialog,
 game,
+Hooks,
 showdown,
-Dialog
+window
 */
 "use strict";
 
