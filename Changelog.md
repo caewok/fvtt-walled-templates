@@ -1,3 +1,6 @@
+## 14.0.1
+Update libGeometry to v0.7.6.
+
 ## 14.0.0
 Update for Foundry v14.
 Change version numbering to follow Foundry versions.
